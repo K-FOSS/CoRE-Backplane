@@ -9,6 +9,78 @@ global:
 {{ end }}
 
 controllers:
+  {{- if .Values.xb7Controller.enabled }}
+  xb7-upnp-controller:
+    strategy: Recreate
+    pod:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: '{{ .Values.xb7Controller.image.repository }}'
+          tag: '{{ .Values.xb7Controller.image.tag }}'
+          pullPolicy: IfNotPresent
+        env:
+          - name: MODEM_URI
+            value: '{{ required "xb7Controller.modemUri is required when enabled" .Values.xb7Controller.modemUri }}'
+          - name: MODEM_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: '{{ .Values.xb7Controller.existingSecret }}'
+                key: username
+          - name: MODEM_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: '{{ .Values.xb7Controller.existingSecret }}'
+                key: password
+          - name: POLL_INTERVAL
+            value: '{{ .Values.xb7Controller.pollInterval }}'
+          - name: RETRY_INTERVAL
+            value: '{{ .Values.xb7Controller.retryInterval }}'
+          - name: HTTP_TIMEOUT
+            value: '{{ .Values.xb7Controller.httpTimeout }}'
+          - name: MODEM_INSECURE_SKIP_VERIFY
+            value: '{{ .Values.xb7Controller.insecureSkipVerify }}'
+          - name: LOG_LEVEL
+            value: '{{ .Values.xb7Controller.logLevel }}'
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: 8080
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /readyz
+                port: 8080
+              initialDelaySeconds: 5
+              periodSeconds: 10
+        resources:
+          requests:
+            cpu: '10m'
+            memory: '16Mi'
+          limits:
+            cpu: '100m'
+            memory: '64Mi'
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+  {{- end }}
+
   {{- if .Values.coturn.enabled }}
   coturn:
     strategy: RollingUpdate
