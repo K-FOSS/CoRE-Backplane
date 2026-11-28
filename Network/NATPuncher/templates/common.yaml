@@ -49,6 +49,20 @@ controllers:
             value: '{{ .Values.xb7Controller.insecureSkipVerify }}'
           - name: LOG_LEVEL
             value: '{{ .Values.xb7Controller.logLevel }}'
+          {{- if .Values.xb7Controller.telemetry.enabled }}
+          - name: OTEL_SERVICE_NAME
+            value: '{{ .Values.xb7Controller.telemetry.serviceName }}'
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: '{{ required "xb7Controller.telemetry.endpoint is required when telemetry is enabled" .Values.xb7Controller.telemetry.endpoint }}'
+          - name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: 'http/protobuf'
+          - name: OTEL_TRACES_EXPORTER
+            value: 'otlp'
+          - name: OTEL_LOGS_EXPORTER
+            value: 'otlp'
+          - name: OTEL_RESOURCE_ATTRIBUTES
+            value: '{{ .Values.xb7Controller.telemetry.resourceAttributes }}'
+          {{- end }}
         probes:
           liveness:
             enabled: true
@@ -486,6 +500,8 @@ configMaps:
   config:
     # -- Enables or disables the configMap
     enabled: true
+    # Stakater Reloader owns config changes; do not add a pod checksum hash.
+    includeInChecksum: false
     # -- Labels to add to the configMap
     labels: {}
     # -- Annotations to add to the configMap

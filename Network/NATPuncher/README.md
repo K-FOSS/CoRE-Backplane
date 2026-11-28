@@ -32,6 +32,28 @@ cluster's default implementation should be used. See the Kubernetes
 [Service documentation](https://kubernetes.io/docs/concepts/services-networking/service/)
 for the supported Service fields.
 
+## YXL XB7 UPnP controller
+
+The YXL (`core-dc1-talos-prod`) deployment runs one replica of the
+`CoRE-NetworkLab/Controllers/XB7Controller` component,
+which monitors the Rogers/Shaw XB7 WebUI and restores UPnP only when the
+gateway reports it disabled. It preserves the gateway's existing advertisement
+period, TTL and Zero Config settings, and verifies the change after writing.
+The controller is disabled on YVR.
+
+The YXL ApplicationSet injects `MODEM_URI` as
+`https://<path:CORE0_SITE1/data/Network/Public/YVR#PublicHostname>:8181` using
+the Lovely Vault replacer. An ExternalSecret populates the `xb7-admin` Secret
+from the CoreVault `Network/NATPuncher/yvr/home1/Modem` record, mapping its
+`Username` and `Password` properties to the keys consumed by the controller;
+credentials are not stored in Git. The image repository is injected from
+`Network/NATPuncher/Modem#Repository` through the Vault replacer, and the image
+is pinned to the latest tracing-enabled controller commit. When enabled, the
+controller exports OTLP HTTP/protobuf traces and logs to the cluster-local
+`core-collectors-alloy-otlp` Service on port `4318`.
+Review the controller's deployment and security notes before changing its image
+or modem access policy.
+
 CoTURN's `portRange.min` and `portRange.max` are inclusive. YVR currently uses
 the 50-port relay range `15000–15049`; the ApplicationSet also publishes that
 range through UPnP for the configured target and both TCP and UDP protocols.
@@ -110,11 +132,26 @@ CoTURN provides STUN/TURN and uses REST/shared-secret authentication. The
 startup; its value is not stored in Git or the ConfigMap. TURN clients derive
 time-limited credentials using CoTURN's
 [REST API authentication format](https://github.com/coturn/coturn/blob/master/README.turnserver).
+The workload uses the upstream [CoTURN 4.18.0-r0 container release](https://github.com/coturn/coturn/releases/tag/docker/4.18.0-r0),
+pinned by digest to the multi-architecture Docker Hub image. CoTURN 4.17 made
+DTLS listeners opt-in; this configuration explicitly enables the TLS listener
+with `tls-listening-port` and does not depend on the DTLS default.
 
 CoTURN connects to the site-local Dragonfly Service ClusterIP and uses the
 public Dragonfly hostname as TLS SNI. Update `dragonflyAddress` in the
 [ApplicationSet](../../Apps/Network/NATPuncher.yaml) if that Service is
 recreated with a different ClusterIP.
+
+CoTURN request logging is disabled with `no-stdout-log` and a `/dev/null` log
+target. The [CoTURN server configuration reference](https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf)
+documents these logging options; use metrics and allocation checks when
+troubleshooting instead of relying on request logs.
+
+The CoTURN pod is watched by [Stakater Reloader](https://github.com/stakater/Reloader)
+for its generated configuration ConfigMap, `dragonfly-core-password`, and
+`natpuncher-turn-auth`; changes to those resources trigger a rolling restart.
+The chart does not include the configuration hash in the pod template, so
+Reloader is the sole configuration-change restart mechanism.
 
 The generated `natpuncher-turn-auth` Secret is published to CoreVault using
 the [External Secrets Operator PushSecret](https://external-secrets.io/latest/api/pushsecret/)
