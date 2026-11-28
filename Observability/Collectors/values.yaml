@@ -432,7 +432,7 @@ alloy-host:
           fieldRef:
             fieldPath: status.hostIP
       - name: OTLP_ENDPOINT
-        value: alloy-otlp.core-prod.svc.cluster.local:4317
+        value: 'core-collectors-alloy.core-prod.svc.cluster.local:4317'
     mounts:
       extra:
         - name: host-root
@@ -1303,7 +1303,7 @@ alloy:
         }
 
         // Retain legacy Jaeger protocols on the central gateway for endpoint
-        // compatibility; new node-local clients should use alloy-otlp.
+        // compatibility; external clients should use core-collectors-alloy-otlp.
         otelcol.receiver.jaeger "compatibility" {
           protocols {
             grpc {

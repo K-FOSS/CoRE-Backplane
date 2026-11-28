@@ -60,7 +60,7 @@ Four node-local DaemonSets run on every node:
   reads `/sys/class/power_supply`; `node_power_supply_online` appears only on
   hosts exposing a power supply with an `online` attribute. The five YVR hosts
   had no entries in that sysfs directory when this change was prepared.
-- `alloy-otlp` accepts node-local OTLP/gRPC and OTLP/HTTP through a ClusterIP
+- `core-collectors-alloy-otlp` accepts node-local OTLP/gRPC and OTLP/HTTP through a ClusterIP
   Service with `trafficDistribution: PreferClose`; it prefers the local
   node's receiver and fails over to another receiver when the local one is
   unavailable. It also accepts Zipkin spans on TCP/9411 through Alloy's
@@ -79,7 +79,7 @@ The log DaemonSet sends no Loki requests and
 needs no Loki URL or tenant ID; central Alloy alone owns backend tenant
 selection and writes.
 
-The `alloy-otlp` Service remains available for external OTLP clients and
+The `core-collectors-alloy-otlp` Service remains available for external OTLP clients and
 forwards received signals to the three-replica central `*-collectors-alloy`
 Service. Internal signal DaemonSets no longer traverse that receiver.
 
