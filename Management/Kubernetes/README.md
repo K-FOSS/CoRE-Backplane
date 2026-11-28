@@ -68,7 +68,7 @@ Lovely through `LOVELY_HELM_MERGE`:
 | `resolvemy.host/env` | `env` | Determines the destination namespace as well; not currently used by a chart template. |
 | `resolvemy.host/dc` | `datacenter` | Public hostname and Authentik naming/grouping. |
 | `topology.kubernetes.io/region` | `region` | Authentik provider name, application slug, and client ID. |
-| Cluster domain and environment | `headlamp.env` | Enables OTLP/gRPC tracing to `alloy-otlp.core-prod.svc.<cluster-domain>:4317`, with service name/version and 10% sampling. |
+| Cluster domain and environment | `headlamp.env` | Enables OTLP/gRPC tracing to `core-collectors-alloy-otlp.core-<environment>.svc.<cluster-domain>:4317`, with service name/version and 10% sampling. |
 
 The generator also reads `topology.kubernetes.io/zone`, but does not include it
 in `LOVELY_HELM_MERGE`; changing the zone label currently has no effect on this
@@ -149,7 +149,11 @@ with the Authentik provider created by this chart. The policy forwards the raw
 ID token in `X-Forwarded-Id-Token`; Headlamp's
 [identity-aware proxy mode](https://headlamp.dev/docs/v0.46.0/installation/in-cluster/identity-aware-proxy/)
 uses that token for Kubernetes API requests and skips its login screen. The
-route overwrites `X-Forwarded-User` with a fixed authenticated label because
+policy requests `profile,email,offline_access,entitlements`; Envoy adds the
+required `openid` scope. The same optional scopes are passed to Headlamp for its
+in-cluster OIDC configuration. See the [Headlamp v0.46.0 OIDC scope
+documentation](https://github.com/kubernetes-sigs/headlamp/blob/v0.46.0/docs/installation/in-cluster/oidc.md).
+The route overwrites `X-Forwarded-User` with a fixed authenticated label because
 Envoy Gateway does not expose OIDC identity claims as backend headers. This
 label identifies the proxy-authenticated UI session; Kubernetes RBAC still
 uses the individual forwarded ID token.
@@ -183,7 +187,7 @@ collector or grant it access to other workloads.
 The ApplicationSet enables Headlamp backend tracing with
 `HEADLAMP_CONFIG_TRACING_ENABLED`, names the service `headlamp`, sets version
 `v0.46.0`, and samples 10% of traces. Headlamp sends OTLP/gRPC to the cluster's
-`alloy-otlp` Service; central Alloy adds Kubernetes resource attributes and the
+`core-collectors-alloy-otlp` Service; central Alloy adds Kubernetes resource attributes and the
 `core` tenant header before exporting to Tempo. The endpoint uses the cluster
 domain supplied by the ApplicationSet. See Headlamp's
 [telemetry guide](https://headlamp.dev/docs/latest/development/telemetry/),
@@ -208,8 +212,8 @@ Before installing this chart, the cluster and Authentik instance must provide:
 - Authentik authorization and invalidation flows with the slugs used by the
   template;
 - an Authentik certificate/key pair named `tls` for signing OIDC tokens;
-- the managed `openid`, `profile`, `email`, and `offline_access` scope
-  mappings;
+- the managed `openid`, `profile`, `email`, `offline_access`, and
+  `entitlements` scope mappings;
 - the `corevault-rootsecrets` ClusterSecretStore with permission to write the
   Headlamp client ID path; and
 - every Authentik group listed in `oauth.groups`; and
@@ -262,7 +266,7 @@ The generated Secret contains these output keys:
 | `OIDC_CLIENT_ID` | Authentik OAuth2 client identifier. |
 | `OIDC_CLIENT_SECRET` | Terraform-generated client secret. |
 | `OIDC_ISSUER_URL` | Authentik discovery/issuer URL for this application. |
-| `OIDC_SCOPES` | Space-delimited scopes requested by Headlamp. |
+| `OIDC_SCOPES` | Comma-separated optional scopes requested by Headlamp. `openid` is added by the OIDC client. |
 
 ### Authentik and routing values
 
@@ -272,7 +276,7 @@ The generated Secret contains these output keys:
 | `datacenter` | Included in Authentik naming, grouping, and the public hostname. |
 | `region` | Included in the Authentik provider name, client ID, and application slug. |
 | `oauth.indexKey` | Prefix for the client ID and application/issuer slug. |
-| `oauth.scopes` | Value written to `OIDC_SCOPES`. Keep it aligned with the managed mappings in the template. |
+| `oauth.scopes` | Comma-separated optional scopes written to `OIDC_SCOPES` and split into the Envoy SecurityPolicy scope list. Keep them aligned with the managed Authentik mappings in the template. |
 | `oauth.refreshTokenValidity` | Authentik OAuth2 refresh-token lifetime, using Authentik duration syntax; production is configured for `days=3`. |
 | `oauth.groups` | Existing Authentik groups granted access to the application. |
 | `oauth.authentik.urlBase` | External Authentik base URL used to construct the issuer URL. |
