@@ -20,8 +20,25 @@ authentication policy. It is owned by the [Base ApplicationSet](../../Apps/Stora
   PVC expansion. Verify the class parameters and a bound RWX claim before
   switching Mastodon web and Sidekiq to the shared volume.
 - Authentik/security policy and HTTPRoute for the Longhorn UI.
+
+Longhorn manager Prometheus metrics are enabled through the pinned chart's
+`metrics.serviceMonitor` at a 30-second interval with a 10-second timeout. The
+ServiceMonitor is consumed by the clustered Alloy service collector and
+forwarded to Mimir; no Prometheus server is deployed. The dashboard is
+imported by the standalone Grafana syncer from the pinned [Longhorn Monitoring
+dashboard](https://grafana.com/grafana/dashboards/16888-longhorn-monitoring/)
+into its `Infrastructure` folder. Longhorn's official
+[Prometheus and Grafana setup guide](https://longhorn.io/docs/1.12.1/monitoring/prometheus-and-grafana-setup/)
+documents the `/metrics` endpoint and ServiceMonitor integration.
 - Longhorn backup `User` claims for local and Matrix-configured peer S3
   ProviderConfigs.
+- Kubernetes CSI snapshot support: the pinned [external-snapshotter v8.6.0
+  CRDs and controller](https://github.com/kubernetes-csi/external-snapshotter/tree/78e32cd84e0abec2621924a30e38c755f93e180a/deploy/kubernetes/snapshot-controller)
+  is merged into this stack, and the `longhorn` `VolumeSnapshotClass` targets
+  `driver.longhorn.io`. The upstream [external-snapshotter installation
+  guidance](https://github.com/kubernetes-csi/external-snapshotter/tree/v8.6.0#usage)
+  and [Longhorn CSI snapshot documentation](https://longhorn.io/docs/1.12.1/snapshots-and-backups/csi-snapshot-support/enable-csi-snapshot-support/)
+  describe the controller/CRD contract and supported snapshot operations.
 
 ## Prerequisites
 
