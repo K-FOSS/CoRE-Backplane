@@ -629,6 +629,9 @@ forgejo:
   enabled: false
   oidcApps: []
 
+  podDisruptionBudget:
+    minAvailable: 1
+
   strategy:
     type: 'RollingUpdate'
     rollingUpdate:
@@ -677,11 +680,15 @@ forgejo:
         value: '/'
       timeouts:
         backendRequest: 1800s
-        request: 0s
+        request: 1800s
     port: 3000
     terminate: true
 
   gitea:
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
     admin:
       existingSecret: 'forgejo-admin'
       passwordMode: 'initialOnlyNoReset'
@@ -741,6 +748,17 @@ forgejo:
         LANDING_PAGE: 'explore'
       service:
         ENABLE_USER_HEATMAP: true
+
+    startupProbe:
+      enabled: true
+      httpGet:
+        path: '/api/healthz'
+        port: 'http'
+      initialDelaySeconds: 10
+      timeoutSeconds: 2
+      periodSeconds: 10
+      successThreshold: 1
+      failureThreshold: 60
 
     # Kubernetes expands the preceding Secret-backed password variables in
     # later env entries before Forgejo's environment-to-ini conversion.
