@@ -62,7 +62,7 @@ nameserver endpoint.
 
 The chart renders:
 
-- [PowerDNS Authoritative Server 5.1.5](https://doc.powerdns.com/authoritative/changelog/5.1.html)
+- [PowerDNS Authoritative Server 5.1.7](https://doc.powerdns.com/authoritative/changelog/5.1.html)
   backed by PostgreSQL and exposed on TCP and UDP port 53 through PureLB in
   DC1 and KubeVIP in Home1. The
   [official PowerDNS container](https://github.com/PowerDNS/pdns/blob/master/Docker-README.md)
@@ -71,6 +71,8 @@ The chart renders:
   to the authoritative database and binds its API and DNS listener to pod
   localhost only. Its two-line `pdns.conf` includes the API-key settings from
   the mounted ExternalSecret; the authoritative pod's API is disabled.
+  The owning ApplicationSet injects the PowerDNS image repository, release, and
+  manifest digest; the chart does not carry that site-specific image pin.
   Both PowerDNS processes use the shared `powerdns.defaultSoaContent` value
   (`ns.resolvemy.host bots.@ 0 300 60 600 300`) when a zone is created without
   an SOA record. PowerDNS replaces `@` in the RNAME with the created zone name,
@@ -365,7 +367,7 @@ authoritative request. PowerDNS documents these cache controls in its
 [authoritative settings](https://doc.powerdns.com/authoritative/settings.html)
 and [performance guide](https://doc.powerdns.com/authoritative/performance.html).
 
-The upgrade from 4.9.14 to 5.1.5 follows the
+The upgrade from 4.9.14 to 5.1.7 follows the
 [PowerDNS upgrade notes](https://doc.powerdns.com/authoritative/upgrading.html).
 PostgreSQL must be 9.5 or newer for the 5.1 default TSIG replacement query.
 During upgrade verification, confirm RFC 2136 updates remain rejected, check

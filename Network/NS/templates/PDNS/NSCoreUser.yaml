@@ -17,7 +17,7 @@ spec:
     enabled: true
     createUserDatabase: false
     database: 'DlzcnePHKR'
-    hostname: {{ required "psql.hostname must be injected by the owning ApplicationSet" .Values.psql.hostname | quote }}
+    hostname: {{ required "psql.global.hostname must be injected by the owning ApplicationSet" .Values.psql.global.hostname | quote }}
     uri: 'postgresql://'
     readOnly: true
     databases:
@@ -31,8 +31,8 @@ spec:
       - 'tsigkeys'
       - 'supermasters'
     crossplane:
-      crossplaneProvider: {{ required "psql.crossplaneProvider must be injected by the owning ApplicationSet" .Values.psql.crossplaneProvider | quote }}
-      terraformProvider: {{ required "psql.terraformProvider must be injected by the owning ApplicationSet" .Values.psql.terraformProvider | quote }}
+      crossplaneProvider: {{ required "psql.global.crossplaneProvider must be injected by the owning ApplicationSet" .Values.psql.global.crossplaneProvider | quote }}
+      terraformProvider: {{ required "psql.global.terraformProvider must be injected by the owning ApplicationSet" .Values.psql.global.terraformProvider | quote }}
 
   writeConnectionSecretToRef:
     name: 'ns-core-creds'
