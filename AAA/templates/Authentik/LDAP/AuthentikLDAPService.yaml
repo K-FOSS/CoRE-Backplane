@@ -20,6 +20,7 @@ metadata:
 
 spec:
   type: ClusterIP
+  trafficDistribution: {{ .Values.authentik.ldap.service.trafficDistribution | squote }}
 
   selector:
     app.kubernetes.io/name: myloginspace-ldap
@@ -61,5 +62,7 @@ spec:
   ipFamilies:
     - IPv4
   ipFamilyPolicy: SingleStack
-  sessionAffinity: None
+  sessionAffinity: {{ .Values.authentik.ldap.service.sessionAffinity | squote }}
+  sessionAffinityConfig:
+{{ toYaml .Values.authentik.ldap.service.sessionAffinityConfig | indent 4 }}
 {{- end }}

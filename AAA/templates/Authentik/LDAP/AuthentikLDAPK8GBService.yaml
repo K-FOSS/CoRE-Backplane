@@ -1,0 +1,54 @@
+{{- if and .Values.k8gb.enabled .Values.authentik.ldap.enabled .Values.authentik.ldap.clusterMesh.enabled .Values.authentik.ldap.k8gb.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: myloginspace-ldap-k8gb
+  labels:
+    app.kubernetes.io/name: 'myloginspace-ldap-k8gb'
+    {{- with .Values.authentik.ldap.k8gb.service.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with .Values.authentik.ldap.k8gb.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.authentik.ldap.k8gb.service.type | squote }}
+  {{- with .Values.authentik.ldap.k8gb.service.loadBalancerClass }}
+  loadBalancerClass: {{ . | squote }}
+  {{- end }}
+  allocateLoadBalancerNodePorts: {{ .Values.authentik.ldap.k8gb.service.allocateLoadBalancerNodePorts }}
+  externalTrafficPolicy: {{ .Values.authentik.ldap.k8gb.service.externalTrafficPolicy | squote }}
+  {{- with .Values.authentik.ldap.k8gb.service.trafficDistribution }}
+  trafficDistribution: {{ . | squote }}
+  {{- end }}
+  selector:
+    app.kubernetes.io/name: 'myloginspace-ldap'
+  ports:
+    - name: 'tcp-ldap'
+      protocol: 'TCP'
+      appProtocol: 'ldap'
+      port: 389
+      targetPort: 3389
+    - name: 'udp-ldap'
+      protocol: 'UDP'
+      appProtocol: 'ldap'
+      port: 389
+      targetPort: 3389
+    - name: 'tcp-ldaps'
+      protocol: 'TCP'
+      appProtocol: 'ldaps'
+      port: 636
+      targetPort: 6636
+    - name: 'udp-ldaps'
+      protocol: 'UDP'
+      appProtocol: 'ldaps'
+      port: 636
+      targetPort: 6636
+  ipFamilies:
+    - 'IPv4'
+  ipFamilyPolicy: 'SingleStack'
+  sessionAffinity: {{ .Values.authentik.ldap.k8gb.service.sessionAffinity | squote }}
+  sessionAffinityConfig:
+{{ toYaml .Values.authentik.ldap.k8gb.service.sessionAffinityConfig | indent 4 }}
+{{- end }}

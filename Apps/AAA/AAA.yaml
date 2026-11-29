@@ -30,6 +30,7 @@ spec:
                         anycastIP: ''
                         service:
                           externalDNSHostname: ''
+                          trafficDistribution: 'PreferSameNode'
                         clusterMesh:
                           enabled: false
                         k8gb:
@@ -67,6 +68,7 @@ spec:
                         anycastIP: '10.1.1.36'
                         service:
                           externalDNSHostname: ''
+                          trafficDistribution: 'PreferSameNode'
                         clusterMesh:
                           enabled: true
                         k8gb:
@@ -107,6 +109,7 @@ spec:
                         anycastIP: '10.1.1.36'
                         service:
                           externalDNSHostname: 'ldap.core-home1-talos-prod.home1.yvr.mylogin.space'
+                          trafficDistribution: 'PreferSameNode'
                         clusterMesh:
                           enabled: true
                         k8gb:
@@ -326,6 +329,17 @@ spec:
                 {{ if eq .values.region "yvr" }}
                 patches:
                   - target:
+                      version: v1
+                      kind: Service
+                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
+                    patch: |-
+                      apiVersion: v1
+                      kind: Service
+                      metadata:
+                        name: unused
+                      spec:
+                        trafficDistribution: PreferSameNode
+                  - target:
                       group: apps
                       version: v1
                       kind: Deployment
@@ -416,6 +430,17 @@ spec:
                 {{ else if eq .values.clusterName "core-dc1-talos-prod" }}
                 patches:
                   - target:
+                      version: v1
+                      kind: Service
+                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
+                    patch: |-
+                      apiVersion: v1
+                      kind: Service
+                      metadata:
+                        name: unused
+                      spec:
+                        trafficDistribution: PreferSameNode
+                  - target:
                       group: apps
                       version: v1
                       kind: Deployment
@@ -462,7 +487,18 @@ spec:
                                   - name: AUTHENTIK_POSTGRESQL__CONN_MAX_AGE
                                     value: '3600'
                 {{ else }}
-                {}
+                patches:
+                  - target:
+                      version: v1
+                      kind: Service
+                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
+                    patch: |-
+                      apiVersion: v1
+                      kind: Service
+                      metadata:
+                        name: unused
+                      spec:
+                        trafficDistribution: PreferSameNode
                 {{ end }}
 
       destination:
