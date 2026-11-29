@@ -571,6 +571,47 @@ spec:
                                       secretKeyRef:
                                         name: 'forgejo-user'
                                         key: 'password'
+
+                  - target:
+                      kind: HTTPRoute
+                      name: '{{ .values.clusterName }}-development-forgejo'
+                    patch: |
+                      - op: replace
+                        path: /spec/rules
+                        value:
+                          - matches:
+                              - path:
+                                  type: PathPrefix
+                                  value: '/api/'
+                            timeouts:
+                              request: 120s
+                              backendRequest: 120s
+                            backendRefs:
+                              - kind: Service
+                                name: '{{ .values.clusterName }}-development-forgejo-http'
+                                port: 3000
+                          - matches:
+                              - path:
+                                  type: PathPrefix
+                                  value: '/assets/'
+                            timeouts:
+                              request: 60s
+                              backendRequest: 60s
+                            backendRefs:
+                              - kind: Service
+                                name: '{{ .values.clusterName }}-development-forgejo-http'
+                                port: 3000
+                          - matches:
+                              - path:
+                                  type: PathPrefix
+                                  value: '/'
+                            timeouts:
+                              request: 1800s
+                              backendRequest: 1800s
+                            backendRefs:
+                              - kind: Service
+                                name: '{{ .values.clusterName }}-development-forgejo-http'
+                                port: 3000
                 {{ if and .values.forgejo.enabled .values.forgejo.runners }}
                   - target:
                       kind: Deployment
