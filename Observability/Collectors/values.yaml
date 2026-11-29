@@ -578,6 +578,7 @@ alloy-otlp:
       operator: 'Equal'
       value: 'testing'
       effect: 'NoSchedule'
+
 alloy-services:
   crds:
     create: false
@@ -594,6 +595,7 @@ alloy-services:
 
         prometheus.operator.servicemonitors "services" {
           allow_arbitrary_file_access = true
+          kubernetes_role = "endpointslice"
           clustering {
             enabled = true
           }
@@ -767,6 +769,7 @@ alloy-rules:
       - apiGroups: ['']
         resources: ['namespaces']
         verbs: ['get', 'list', 'watch']
+
       - apiGroups: ['monitoring.coreos.com']
         resources: ['prometheusrules']
         verbs: ['get', 'list', 'watch']
