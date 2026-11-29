@@ -70,7 +70,7 @@ and the rendered Argo CD revision must be used together during an audit.
   `active`; it does not rely on the image's DHCPv4-only `/Healthcheck.sh`. The
   entry script validates every enabled Kea configuration before startup and
   stops the daemons cleanly when the container receives a termination signal.
-- [PowerDNS Authoritative Server 5.1.5](https://doc.powerdns.com/authoritative/changelog/5.1.html)
+- [PowerDNS Authoritative Server 5.1.7](https://doc.powerdns.com/authoritative/changelog/5.1.html)
   serves DNS from the external PostgreSQL backend using the
   [official PowerDNS container](https://github.com/PowerDNS/pdns/blob/master/Docker-README.md),
   pinned to its multi-architecture manifest digest. Kea sends DHCP DDNS only
@@ -82,6 +82,9 @@ and the rendered Argo CD revision must be used together during an audit.
   PostgreSQL must be 9.5 or newer for the 5.1 default TSIG replacement query,
   API record representations may be normalized differently, and updates to
   LUA records remain disabled because this deployment does not enable them.
+  The owning ApplicationSet injects the PowerDNS image repository, release, and
+  manifest digest into the chart; the chart does not carry a site-independent
+  PowerDNS image default.
   Each enabled sidecar uses a cluster-specific Authentik service account from
   a `User` claim and generated PostgreSQL credentials, rather than the shared
   `NS/Database` username and password. The ApplicationSet injects the global

@@ -77,9 +77,7 @@ controllers:
       ns:
         enabled: {{ .Values.dhcp.servers.dhcpDdns }}
         image:
-          repository: 'powerdns/pdns-auth-51'
-          tag: '5.1.5@sha256:77ff4efdbb9ec30e9309c8a1cbed6121a67fa3be25c848bbbfa756fc75bf9a27'
-          pullPolicy: 'IfNotPresent'
+          {{- toYaml .Values.dhcp.powerdns.image | nindent 10 }}
         command:
           - '/usr/local/sbin/pdns_server'
         args:
