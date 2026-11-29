@@ -51,6 +51,13 @@ credentials are not stored in Git. The image repository is injected from
 is pinned to the latest tracing-enabled controller commit. When enabled, the
 controller exports OTLP HTTP/protobuf traces and logs to the cluster-local
 `core-collectors-alloy-otlp` Service on port `4318`.
+Metrics are enabled on TCP `9090` and scraped by the generated `PodMonitor`
+every 30 seconds. The generated Cilium policy permits metrics only from the
+cluster-local `core-collectors-alloy-metrics` Alloy Pods and keeps TCP `8080`
+available for health and webhook requests; Cilium enforces this policy on the
+target cluster. Its egress rules permit cluster DNS, OTLP HTTP on port `4318`,
+and only the Vault-injected `targetModems` hostname and port (`8181` for the
+YVR modem).
 Review the controller's deployment and security notes before changing its image
 or modem access policy.
 

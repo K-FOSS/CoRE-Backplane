@@ -8,6 +8,73 @@ global:
   nameOverride: "{{ .Release.Name }}"
 {{ end }}
 
+{{- if .Values.xb7Controller.metrics.enabled }}
+podMonitor:
+  xb7:
+    enabled: true
+    controller:
+      identifier: 'xb7-upnp-controller'
+    podMetricsEndpoints:
+      - port: 'metrics'
+        path: '/metrics'
+        scheme: 'http'
+        interval: '30s'
+        scrapeTimeout: '5s'
+        honorLabels: false
+
+{{- end }}
+
+{{- if .Values.xb7Controller.enabled }}
+networkpolicies:
+  xb7:
+    enabled: true
+    type: 'cilium'
+    controller: 'xb7-upnp-controller'
+    ingress:
+      {{- if .Values.xb7Controller.metrics.enabled }}
+      - fromEndpoints:
+          - matchLabels:
+              'k8s:io.kubernetes.pod.namespace': 'core-{{ .Values.env }}'
+              'k8s:app.kubernetes.io/name': 'alloy'
+              'k8s:app.kubernetes.io/instance': 'core-collectors-alloy-metrics'
+        toPorts:
+          - ports:
+              - port: '9090'
+                protocol: 'TCP'
+      {{- end }}
+      - fromEntities:
+          - 'cluster'
+        toPorts:
+          - ports:
+              - port: '8080'
+                protocol: 'TCP'
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              'k8s:k8s-app': 'kube-dns'
+              'k8s:io.kubernetes.pod.namespace': 'kube-system'
+        toPorts:
+          - ports:
+              - port: '53'
+                protocol: 'UDP'
+              - port: '53'
+                protocol: 'TCP'
+      - toEntities:
+          - 'cluster'
+        toPorts:
+          - ports:
+              - port: '4318'
+                protocol: 'TCP'
+      {{- range .Values.xb7Controller.targetModems }}
+      - toFQDNs:
+          - matchName: '{{ required "xb7Controller.targetModems.hostname is required" .hostname }}'
+        toPorts:
+          - ports:
+              - port: '{{ required "xb7Controller.targetModems.port is required" .port }}'
+                protocol: 'TCP'
+      {{- end }}
+{{- end }}
+
 controllers:
   {{- if .Values.xb7Controller.enabled }}
   xb7-upnp-controller:
@@ -49,6 +116,10 @@ controllers:
             value: '{{ .Values.xb7Controller.insecureSkipVerify }}'
           - name: LOG_LEVEL
             value: '{{ .Values.xb7Controller.logLevel }}'
+          - name: ENABLE_METRICS
+            value: '{{ .Values.xb7Controller.metrics.enabled }}'
+          - name: METRICS_LISTEN_ADDR
+            value: '{{ .Values.xb7Controller.metrics.listenAddr }}'
           {{- if .Values.xb7Controller.telemetry.enabled }}
           - name: OTEL_SERVICE_NAME
             value: '{{ .Values.xb7Controller.telemetry.serviceName }}'
@@ -93,6 +164,12 @@ controllers:
           capabilities:
             drop:
               - ALL
+        {{- if .Values.xb7Controller.metrics.enabled }}
+        ports:
+          - name: metrics
+            containerPort: 9090
+            protocol: TCP
+        {{- end }}
   {{- end }}
 
   {{- if .Values.coturn.enabled }}
