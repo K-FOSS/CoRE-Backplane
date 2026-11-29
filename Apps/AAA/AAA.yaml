@@ -422,6 +422,21 @@ spec:
                                           operator: NotIn
                                           values:
                                             - 'hpc3'
+                              podAntiAffinity:
+                                preferredDuringSchedulingIgnoredDuringExecution:
+                                  - weight: 100
+                                    podAffinityTerm:
+                                      topologyKey: 'kubernetes.io/hostname'
+                                      labelSelector:
+                                        matchLabels:
+                                          app.kubernetes.io/name: 'myloginspace-ldap'
+                            topologySpreadConstraints:
+                              - maxSkew: 1
+                                topologyKey: 'kubernetes.io/hostname'
+                                whenUnsatisfiable: 'ScheduleAnyway'
+                                labelSelector:
+                                  matchLabels:
+                                    app.kubernetes.io/name: 'myloginspace-ldap'
                             tolerations:
                               - key: 'load'
                                 operator: Equal
