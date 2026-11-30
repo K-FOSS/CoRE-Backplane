@@ -1,0 +1,117 @@
+# Adapted from the Orange Crossplane controller dashboard at commit
+# 8889976d2e44663ee92b3af4f00bae467ff63a9d. Queries are narrowed to this
+# fleet's cluster and namespace labels and updated for documented Crossplane
+# 2.x core and managed-resource metrics.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: 'grafana-dashboard-crossplane'
+  namespace: 'core-prod'
+  labels:
+    grafana_dashboard: 'true'
+  annotations:
+    grafana_folder: 'Infrastructure'
+data:
+  crossplane.json: |-
+    {
+      "annotations": {"list": []},
+      "description": "Crossplane core and provider reconciliation health. Adapted from orange-cloudfoundry/crossplane-benchmark at commit 8889976d2e44663ee92b3af4f00bae467ff63a9d.",
+      "editable": true,
+      "graphTooltip": 1,
+      "panels": [
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}, "unit": "short"}, "overrides": []},
+          "gridPos": {"h": 6, "w": 6, "x": 0, "y": 0},
+          "id": 1,
+          "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(up{cluster=\"$cluster\", namespace=\"$namespace\", pod=~\"crossplane-.*\"})", "refId": "A"}],
+          "title": "Crossplane scrape targets up",
+          "type": "stat"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 0.001}]}, "unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0},
+          "id": 2,
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(rate(controller_runtime_reconcile_errors_total{cluster=\"$cluster\", namespace=\"$namespace\"}[5m]))", "refId": "A"}],
+          "title": "Reconcile errors per second",
+          "type": "stat"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 6, "w": 6, "x": 12, "y": 0},
+          "id": 3,
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(crossplane_managed_resource_ready{cluster=\"$cluster\", namespace=\"$namespace\"})", "refId": "A"}],
+          "title": "Managed resources ready",
+          "type": "stat"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 6, "w": 6, "x": 18, "y": 0},
+          "id": 4,
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(crossplane_managed_resource_synced{cluster=\"$cluster\", namespace=\"$namespace\"})", "refId": "A"}],
+          "title": "Managed resources synced",
+          "type": "stat"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 9, "w": 12, "x": 0, "y": 6},
+          "id": 5,
+          "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+          "targets": [{"expr": "sum by (controller, result) (rate(controller_runtime_reconcile_total{cluster=\"$cluster\", namespace=\"$namespace\"}[5m]))", "legendFormat": "{{ "{{controller}} / {{result}}" }}", "refId": "A"}],
+          "title": "Reconcile rate by controller and result",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+          "gridPos": {"h": 9, "w": 12, "x": 12, "y": 6},
+          "id": 6,
+          "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+          "targets": [{"expr": "histogram_quantile(0.95, sum by (controller, le) (rate(controller_runtime_reconcile_time_seconds_bucket{cluster=\"$cluster\", namespace=\"$namespace\"}[5m])))", "legendFormat": "{{ "{{controller}}" }}", "refId": "A"}],
+          "title": "Reconcile duration p95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 9, "w": 12, "x": 0, "y": 15},
+          "id": 7,
+          "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+          "targets": [{"expr": "max by (name, pod) (workqueue_depth{cluster=\"$cluster\", namespace=\"$namespace\"})", "legendFormat": "{{ "{{pod}} / {{name}}" }}", "refId": "A"}],
+          "title": "Workqueue depth",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 9, "w": 12, "x": 12, "y": 15},
+          "id": 8,
+          "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+          "targets": [{"expr": "sum by (name, pod) (rate(workqueue_retries_total{cluster=\"$cluster\", namespace=\"$namespace\"}[5m]))", "legendFormat": "{{ "{{pod}} / {{name}}" }}", "refId": "A"}],
+          "title": "Workqueue retries per second",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": ["crossplane", "infrastructure"],
+      "templating": {
+        "list": [
+          {"name": "datasource", "label": "Data source", "type": "datasource", "query": "prometheus", "refresh": 1},
+          {"name": "cluster", "label": "Cluster", "type": "query", "datasource": {"type": "prometheus", "uid": "${datasource}"}, "definition": "label_values(up{namespace=~\"crossplane-system.*\"}, cluster)", "query": {"query": "label_values(up{namespace=~\"crossplane-system.*\"}, cluster)", "refId": "cluster"}, "refresh": 1, "sort": 1},
+          {"name": "namespace", "label": "Namespace", "type": "query", "datasource": {"type": "prometheus", "uid": "${datasource}"}, "definition": "label_values(up{cluster=\"$cluster\", namespace=~\"crossplane-system.*\"}, namespace)", "query": {"query": "label_values(up{cluster=\"$cluster\", namespace=~\"crossplane-system.*\"}, namespace)", "refId": "namespace"}, "refresh": 1, "sort": 1}
+        ]
+      },
+      "time": {"from": "now-6h", "to": "now"},
+      "title": "Infrastructure / Crossplane",
+      "uid": "core-crossplane",
+      "version": 1
+    }
