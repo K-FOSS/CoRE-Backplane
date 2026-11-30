@@ -137,6 +137,11 @@ spec:
                                 fromArg: 'K8S_POD_NAME'
                       upnp:
                         enabled: true
+                    frrk8sTolerations:
+                      - key: 'load'
+                        operator: 'Equal'
+                        value: 'testing'
+                        effect: 'NoSchedule'
                     kubeDNS:
                       upstreams: ['10.1.1.53', '1.1.1.1', '8.8.8.8']
                       nodeAffinity:
@@ -337,6 +342,13 @@ spec:
 
                   txtOwnerId: {{ .values.clusterName }}
 
+                frr-k8s:
+                  frrk8s:
+                    {{- with .values.frrk8sTolerations }}
+                    tolerations:
+                      {{- toYaml . | nindent 6 }}
+                    {{- end }}
+
                 sriovDevicePlugin:
                   resourceList:
                     {{ nindent 4 (toYaml .values.sriovDevicePluginResourceList) }}
@@ -354,6 +366,33 @@ spec:
                         value:                        
                           cpu: 16m
                           memory: 40Mi
+
+                  - target:
+                      kind: DaemonSet
+                      name: dynamic-networks-controller-ds
+
+                    patch: |
+                      - op: replace
+                        path: /spec/template/spec/containers/0/image
+                        value: 'ghcr.io/k8snetworkplumbingwg/multus-dynamic-networks-controller:v0.3.9@sha256:fa4b6ce3b060050b0db41daeabeb5ff6528375e7b679baa9954f767301f532b9'
+
+                  - target:
+                      kind: DaemonSet
+                      name: kube-sriov-device-plugin
+
+                    patch: |
+                      - op: replace
+                        path: /spec/template/spec/containers/0/image
+                        value: 'ghcr.io/k8snetworkplumbingwg/sriov-network-device-plugin:latest@sha256:679e56b6a56c74c21717fadb18b35a21d0fe61cf4ad5ad31471dfe31f883df33'
+
+                  - target:
+                      kind: DaemonSet
+                      name: kube-sriov-cni-ds
+
+                    patch: |
+                      - op: replace
+                        path: /spec/template/spec/containers/0/image
+                        value: 'ghcr.io/k8snetworkplumbingwg/sriov-cni:v2.10.0@sha256:0f225c399f080445c70ff6ca5c8439c607f515688a24c7a65b733cf758e76376'
 
                   {{ if .values.kubeVip.enabled }}
                   - target:
@@ -418,7 +457,7 @@ spec:
                         path: /spec/template/spec/containers/0/resources
                         value:
                           limits:
-                            cpu: '100m'
+                            cpu: '500m'
                             memory: 1G
                           requests:
                             cpu: '24m'

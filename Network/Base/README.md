@@ -29,7 +29,8 @@ merges two ApplicationSet-provided layers:
    cluster-mesh peers, NodePort address range, cluster domain, tenant, and the
    ExternalDNS owner ID.
 2. `LOVELY_KUSTOMIZE_MERGE` patches the Multus DaemonSet and generated FRR-K8s
-   startup ConfigMap.
+   startup ConfigMap, reapplies the pinned Multus/SR-IOV image references, and
+   adds the Home1 `load=testing:NoSchedule` toleration to FRR-K8s.
 
 Argo CD applies the result, after which each controller reconciles its own
 resources. Argo CD `Healthy` or `Synced` does not establish that datapaths, BGP
