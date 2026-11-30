@@ -9,19 +9,20 @@ spec:
   username: 'talos-image-factory-{{ .Values.cluster.name }}'
   s3:
     enabled: true
+    backend: '{{ .Values.imageFactory.s3.backend }}'
     region: '{{ .Values.imageFactory.s3.region }}'
     createUserBucket: false
     createBuckets: true
     buckets:
       - '{{ .Values.imageFactory.s3.bucket }}'
-    createCredentials: true
-    writeCredentialsSecretRef:
-      namespace: '{{ .Release.Namespace }}'
-      name: 'talos-image-factory-s3-credentials'
     createServiceAccount: true
     writeServiceAccountCredentialsSecretRef:
       namespace: '{{ .Release.Namespace }}'
       name: '{{ .Values.imageFactory.s3.secretName }}'
+    garage:
+      clusterName: '{{ .Values.imageFactory.s3.garage.clusterName }}'
+      namespace: '{{ .Values.imageFactory.s3.garage.namespace }}'
+      endpoint: 'http://{{ .Values.imageFactory.s3.garage.clusterName }}.{{ .Values.imageFactory.s3.garage.namespace }}.svc.{{ .Values.cluster.domain }}:{{ .Values.imageFactory.s3.garage.port }}'
     crossplane:
       terraformProvider: 's3-{{ .Values.region }}-{{ .Values.datacenter }}-core'
       crossplaneProvider: 's3-{{ .Values.region }}-{{ .Values.datacenter }}-core'
