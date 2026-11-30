@@ -18,6 +18,25 @@
 {{- if not (contains "-" $vipRange) }}
 {{- fail "kubeVip.vipRange must use start-end notation for the handoff reconciler" }}
 {{- end }}
+{{- if .Values.kubeVip.metrics.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: 'kube-vip-metrics'
+  namespace: 'kube-system'
+  labels:
+    app.kubernetes.io/name: 'kube-vip'
+    app.kubernetes.io/component: 'metrics'
+spec:
+  selector:
+    app.kubernetes.io/name: 'kube-vip'
+  ports:
+    - name: 'metrics'
+      port: {{ .Values.kubeVip.metrics.port }}
+      targetPort: 'metrics'
+      protocol: 'TCP'
+{{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -519,6 +538,12 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ['/kube-vip']
           args: ['manager']
+          {{- if .Values.kubeVip.metrics.enabled }}
+          ports:
+            - name: 'metrics'
+              containerPort: {{ .Values.kubeVip.metrics.port }}
+              protocol: 'TCP'
+          {{- end }}
           env:
             - name: vip_nodename
               valueFrom:
@@ -542,6 +567,8 @@ spec:
               value: {{ .Values.kubeVip.leaderElection.retryPeriod | quote }}
             - name: vip_preserve_on_leadership_loss
               value: {{ .Values.kubeVip.leaderElection.preserveVipOnLeadershipLoss | quote }}
+            - name: prometheus_server
+              value: {{ if .Values.kubeVip.metrics.enabled }}{{ printf ":%d" (int .Values.kubeVip.metrics.port) | quote }}{{ else }}''{{ end }}
             - name: lb_class_name
               value: {{ $class | quote }}
             - name: lb_class_only
