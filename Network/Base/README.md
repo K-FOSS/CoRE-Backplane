@@ -49,7 +49,7 @@ sessions, DNS publication, gateways, load balancers, or SR-IOV allocations work.
 | [SR-IOV network device plugin](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/tree/b0b51cb08961c336c3759bbd170b6e3f2907f3af) | The remote manifest currently tracks `master`; the pinned image was built from [commit `b0b51cb0`](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/commit/b0b51cb08961c336c3759bbd170b6e3f2907f3af), whose [commit-specific manifest](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/blob/b0b51cb08961c336c3759bbd170b6e3f2907f3af/deployments/sriovdp-daemonset.yaml) is a remote Kustomize resource. The local and ApplicationSet patches use the mutable `latest` tag but deploy [digest `sha256:679e56b6a56c74c21717fadb18b35a21d0fe61cf4ad5ad31471dfe31f883df33`](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkgs/container/sriov-network-device-plugin). Helm renders `sriovdp-config`, and the owning ApplicationSet supplies its resource pools through `sriovDevicePlugin.resourceList`. The local patch sets the `kube-sriovdp` CPU request to `16m`; the ApplicationSet also sets its memory request to `40Mi`. Limits retain upstream values. |
 | [SR-IOV Network Operator](https://github.com/k8snetworkplumbingwg/sriov-network-operator/blob/v1.6.0/deployment/sriov-network-operator-chart/README.md) | Optional Helm dependency pinned to chart v1.6.0. It is disabled in `values.yaml`; the standalone SR-IOV CNI and device plugin remain enabled independently. |
 
-| [ExternalDNS](https://kubernetes-sigs.github.io/external-dns/latest/) with [Cloudflare](https://kubernetes-sigs.github.io/external-dns/latest/docs/tutorials/cloudflare/) | Enabled Helm dependency publishing public records selected by `wan-mode=public`; its native metrics endpoint and ServiceMonitor are configurable under `cf-dns.metrics` and default to 30-second intervals with 10-second scrape timeouts. Credentials come from the referenced Kubernetes Secret and must not be committed here. |
+| [ExternalDNS v0.18.0](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.18.0), packaged by [Bitnami chart 9.0.3](https://github.com/bitnami/charts/tree/external-dns/9.0.3/bitnami/external-dns), with [Cloudflare](https://github.com/kubernetes-sigs/external-dns/blob/v0.18.0/docs/tutorials/cloudflare.md) | Enabled Helm dependency publishing public records selected by `wan-mode=public`; its native metrics endpoint and ServiceMonitor are configurable under `cf-dns.metrics` and default to 30-second intervals with 10-second scrape timeouts. The stack imports [Grafana External DNS dashboard 23969 revision 1](https://grafana.com/grafana/dashboards/23969-external-dns/) from its pinned [dashboard JSON revision](https://grafana.com/api/dashboards/23969/revisions/1/download) into `Network/Base/ExternalDNS`. Credentials come from the referenced Kubernetes Secret and must not be committed here. |
 | [PureLB](https://purelb.gitlab.io/purelb/) | Enabled Helm dependency using the Cilium announcer and `purelb.io/purelb` load-balancer class. |
 | [KubeVIP](https://kube-vip.io/docs/usage/kubernetes-services/) and [kube-vip-cloud-provider](https://kube-vip.io/docs/usage/cloud-provider/) | Optional KubeVIP v1.2.4 LoadBalancer implementation using ARP on a Multus secondary network; the image is pinned to its multi-architecture digest. KubeVIP metrics are configurable under `kubeVip.metrics` and exposed through a dedicated Service and ServiceMonitor by default at 30-second intervals with 10-second scrape timeouts. Separate load-balancer class `kube-vip.io/kube-vip-class`; disabled by default. See the [KubeVIP v1.2.4 release](https://github.com/kube-vip/kube-vip/releases/tag/v1.2.4) and [cloud-provider source](https://github.com/kube-vip/kube-vip-cloud-provider). |
 | [netshoot](https://github.com/nicolaka/netshoot) | Optional `netshoot` diagnostic sidecar in the KubeVIP DaemonSet. It shares the pod network namespace and is enabled for Home1; its image is pinned to `ghcr.io/nicolaka/netshoot:v0.16`. |
@@ -183,12 +183,17 @@ and verify `enable-extended-ip-protocols` with `cilium-dbg config` after
 reconciliation.
 
 The DC1 entry in the owning ApplicationSet enables the Cilium Hubble node agent
-through `cilium.hubble.enabled` and enables Hubble TLS. Hubble Relay and Hubble
-UI remain disabled, so this change exposes flow collection on the agents without
-adding a shared relay or dashboard endpoint. Verify the effective setting with
-`cilium-dbg status` or the Cilium ConfigMap after reconciliation; the [Hubble CLI
-guide](https://docs.cilium.io/en/stable/observability/hubble/hubble-cli/)
-describes querying flows once a relay is intentionally deployed.
+through `cilium.hubble.enabled` and enables Hubble TLS. Hubble certificates are
+issued and rotated by cert-manager through the Vault-backed
+[`core-tls-vault` ClusterIssuer](../../Operations/TLS/templates/VaultIssuer.yaml),
+matching the ClusterMesh API server configuration. Hubble Relay and Hubble UI
+remain disabled, so this exposes flow collection on the agents without adding a
+shared relay or dashboard endpoint. Verify the effective setting with
+`cilium-dbg status`, the Cilium ConfigMap, and the generated cert-manager
+Certificate resources after reconciliation. The [Cilium Hubble TLS
+configuration](https://docs.cilium.io/en/stable/observability/hubble/configuration/tls/)
+and [Hubble CLI guide](https://docs.cilium.io/en/stable/observability/hubble/hubble-cli/)
+describe the certificate and query behavior.
 
 `kubeVip.enabled` is false in the chart and DC1 generator entry; it is enabled
 for Home1. The Home1 entry describes the YVR UPnP WAN attachment: SR-IOV
@@ -552,7 +557,7 @@ found in its Kubernetes zone fall through to the configured upstream resolvers.
 Home1 keeps the default `false`. This is needed for the Garage S3 HTTPRoute,
 whose route hostname is a valid cluster-domain FQDN and whose A record is
 published from the parent Gateway address by the deployed
-[ExternalDNS Gateway API source](https://kubernetes-sigs.github.io/external-dns/latest/docs/sources/gateway-api/).
+[ExternalDNS v0.18.0 Gateway API source](https://github.com/kubernetes-sigs/external-dns/blob/v0.18.0/docs/sources/gateway-api.md).
 Verify the host resolves from a DC1 workload after the DNS record is published;
 the public DNS record alone does not override CoreDNS's Kubernetes zone.
 

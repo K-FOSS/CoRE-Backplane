@@ -524,6 +524,16 @@ cilium:
       # sensitive network flow metadata and is exposed on the host network.
       enabled: false
 
+      # Use the same Vault-backed cert-manager issuer as the ClusterMesh API
+      # server. The owning ApplicationSet enables Hubble for selected sites.
+      auto:
+        enabled: true
+        method: certmanager
+        certManagerIssuerRef:
+          group: cert-manager.io
+          kind: ClusterIssuer
+          name: core-tls-vault
+
     relay:
       # -- Enable Hubble Relay (requires hubble.enabled=true)
       enabled: false
@@ -1039,6 +1049,8 @@ sriovDevicePlugin:
 
 cf-dns:
   enabled: true
+
+  revisionHistoryLimit: 3
 
   forceTxtOwnerId: true
 
