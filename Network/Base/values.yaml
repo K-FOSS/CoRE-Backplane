@@ -1125,6 +1125,17 @@ kubeVip:
   enabled: false
   image: 'ghcr.io/kube-vip/kube-vip:v1.2.4@sha256:dde4c0669d9058c74c69c0bc2f0122e26900e1e4b913c03577cb6e4e28083079'
   cloudProviderImage: 'ghcr.io/kube-vip/kube-vip-cloud-provider:v0.0.12'
+  updateStrategy:
+    type: 'RollingUpdate'
+    rollingUpdate:
+      maxUnavailable: 1
+  # Keep each replacement KubeVIP pod Ready for the full lease duration before continuing
+  # the DaemonSet rollout to the next node.
+  # ref: https://kubernetes.io/docs/tasks/manage-daemon/update-daemon-set/
+  minReadySeconds: 180
+  # Allow KubeVIP to release its leader leases before the old pod exits. This
+  # matches leaseDuration below and covers the full lease expiry window.
+  terminationGracePeriodSeconds: 180
   loadBalancerClass: 'kube-vip.io/kube-vip-class'
   vipRange: ''
   vipSubnet: '32,128'

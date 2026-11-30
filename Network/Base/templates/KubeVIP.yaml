@@ -494,6 +494,11 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: kube-vip
+  updateStrategy:
+    type: {{ .Values.kubeVip.updateStrategy.type | quote }}
+    rollingUpdate:
+      maxUnavailable: {{ .Values.kubeVip.updateStrategy.rollingUpdate.maxUnavailable }}
+  minReadySeconds: {{ .Values.kubeVip.minReadySeconds }}
   template:
     metadata:
       labels:
@@ -503,6 +508,7 @@ spec:
         kube-vip.core-backplane/reconciler-version: {{ $handoff.reconcilerVersion | quote }}
     spec:
       serviceAccountName: kube-vip
+      terminationGracePeriodSeconds: {{ .Values.kubeVip.terminationGracePeriodSeconds }}
       {{- with .Values.kubeVip.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
