@@ -217,6 +217,12 @@ See the upstream [KubeVIP flags and environment variables](https://kube-vip.io/d
 
 KubeVIP uses a 180-second lease, a 150-second renewal deadline, and a 30-second
 retry period. It receives the elected pod's node name through `vip_nodename`.
+The DaemonSet gives a terminating pod 180 seconds, matching the lease duration,
+to release its leases and lets the replacement pod acquire them before the old
+pod exits. Replacement pods must also remain Ready for 180 seconds before the
+next DaemonSet pod rolls. This prioritizes smooth VIP handoff over rollout
+speed and relies on KubeVIP's normal leader-election shutdown path; no preStop
+sleep is used.
 `vip_preserve_on_leadership_loss` is disabled so the handoff controller does not
 mistake a preserved stale address for current Service ownership. KubeVIP removes
 the VIP on leadership loss and a new leader re-advertises it. See the upstream
