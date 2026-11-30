@@ -58,11 +58,11 @@ spec:
                   {{- if or (eq .name "core-home1-talos-prod") (eq .name "core-dc1-talos-prod") }}
                   resources:
                     requests:
-                      cpu: '1'
-                      memory: '1Gi'
+                      cpu: '{{ if eq .name "core-home1-talos-prod" }}128m{{ else }}1{{ end }}'
+                      memory: '{{ if eq .name "core-home1-talos-prod" }}128Mi{{ else }}1Gi{{ end }}'
                     limits:
-                      cpu: '8'
-                      memory: '8Gi'
+                      cpu: '{{ if eq .name "core-home1-talos-prod" }}4{{ else }}8{{ end }}'
+                      memory: '{{ if eq .name "core-home1-talos-prod" }}4Gi{{ else }}8Gi{{ end }}'
                   {{- end }}
 
       destination:
