@@ -6,12 +6,20 @@ metadata:
 
   annotations:
     argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: 'Prune=false,Delete=false'
+
+  finalizers:
+    - 'resources-finalizer.argocd.argoproj.io'
 
 spec:
   goTemplate: true
 
   goTemplateOptions:
     - 'missingkey=error'
+
+  syncPolicy:
+    applicationsSync: 'create-update'
+    preserveResourcesOnDeletion: true
 
   generators:
     - clusters:
@@ -36,8 +44,10 @@ spec:
 
       syncPolicy:
         syncOptions:
-          - CreateNamespace=true
-          - ServerSideApply=true
+          - 'CreateNamespace=true'
+          - 'ServerSideApply=true'
+          - 'Prune=false'
+          - 'Delete=false'
 
       source:
         path: Operations/Crossplane
