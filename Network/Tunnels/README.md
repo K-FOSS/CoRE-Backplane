@@ -25,6 +25,10 @@ and allowed IPs, services, FRR routing, policies, static routes and bandwidth
 settings. Private keys are expected from Vault-path references injected by the
 ApplicationSet.
 
+The chart-level image defaults are configured under `images`. A Tunneler can
+override the relevant default at its own `nicConfig.image`, `tunnelInit.image`,
+`frr.image`, `frr.exporter.image`, or `wireguard.image` path.
+
 Some paths require Linux networking capabilities or privileged containers.
 Review rendered security contexts, host networking, device access and sysctls.
 
