@@ -92,7 +92,7 @@ the deployment manifests and IPAM records.
 | DIMMs | 5 × Hynix `HMT42GR7MFR4A-H9`; 3 × Hynix `HMT42GR7AFR4A-H9` |
 | Storage | Dell PERC H710 Mini, encryption capable; one HGST `HUC101212CSS600`, 1,199,638,052,864 bytes (~1.2 TB), SAS 6 Gb/s, bay 0 |
 | Virtual disk | RAID0 single-disk span; 64 KB stripe; Write Back / Adaptive |
-| Networking | Integrated Intel I350-t rNDC; 4 × 1 GbE |
+| Networking | Integrated Intel I350-t rNDC (4 × 1 GbE; PFs `8086:1521`, SR-IOV VFs `8086:1520` on `eno1`/`eno2`, 7 VFs per port); Intel 82599ES PCIe NIC (2 × 10 GbE SFP+, `8086:10fb`, `enp4s0f0`/`enp4s0f1`; no VFs currently configured) |
 | Power | 2 × Dell 750 W PSUs providing redundant power |
 | Management | iDRAC7 Enterprise |
 

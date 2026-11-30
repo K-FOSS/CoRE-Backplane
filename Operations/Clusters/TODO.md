@@ -82,6 +82,14 @@ implementation order.
 
 ## P2: testing and delivery
 
+- [ ] Define a resettable shared staging runtime for Authentik/LDAP,
+  PostgreSQL, object storage, Crossplane providers, DNS, and test secrets;
+  document its ownership, tenant isolation, hostnames, and cleanup contract.
+- [ ] Finish the vCluster-based distributed control-plane staging path for
+  tests that do not require VM or node isolation, and document its host-cluster
+  networking, storage, and lifecycle owner.
+- [ ] Prove KubeVirt image import, networking, storage, Talos bootstrap, and
+  BMPS cleanup manually before allowing automated ephemeral-cluster creation.
 - [ ] Add CI that runs `helm dependency build`, `helm lint`, and
   `helm template` with representative values.
 - [ ] Validate rendered resources with kubeconform against Kubernetes,
@@ -90,6 +98,12 @@ implementation order.
   control-plane, worker, sysctl-override, and hardware-override cases.
 - [ ] Add an ephemeral or virtual BMPS integration test covering claim
   creation through workflow completion and node registration.
+- [ ] Add SSO User lifecycle integration tests covering provisioning,
+  reconciliation stability, readiness gating, deletion, retained external
+  resources, generated Secrets, and credential redaction.
+- [ ] Publish JUnit diagnostics and structured provisioning/reconciliation
+  latency reports, then establish baselines before making latency thresholds
+  gating requirements.
 - [ ] Add upgrade tests that render the previous and current chart versions
   and detect breaking XRD/schema changes.
 - [ ] Package example claims as opt-in examples or move them out of the

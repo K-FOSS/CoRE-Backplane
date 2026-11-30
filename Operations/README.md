@@ -54,6 +54,12 @@ Remote Kustomize URLs and moving branches are part of the supply chain.
 Inspect the complete rendered output and pin immutable releases where
 reproducibility matters.
 
+The planned progression from local rendering to shared staging, vCluster
+integration, and eventual KubeVirt/BMPS validation is documented in the
+[testing and ephemeral environments guide](../docs/TESTING.md). These test
+environments do not exist as an automated service yet; the shared runtime,
+vCluster path, and KubeVirt/BMPS path have separate prerequisites.
+
 ## Change safety
 
 Controller changes can reconcile many resources at once. Before upgrading an

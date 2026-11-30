@@ -26,6 +26,12 @@ combination of all three.
 | `Libraries/` | Shared or reusable chart fragments/components. |
 | `Meta/` | Locally downloaded operational CLI tools and helper scripts. |
 
+The intended validation direction is documented in
+[`docs/TESTING.md`](TESTING.md). It describes the prerequisite shared staging
+runtime, the vCluster and KubeVirt environment tracks, and the eventual
+pull-request lifecycle tests. There is not yet a repository-wide CI workflow or
+automated staging environment.
+
 AVoIP SMS provider credential mappings are owned by the
 [AVoIP ApplicationSet](https://slop.writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Apps/Business/AVoIP.yaml);
 see the [business operations guide](../Apps/Business/README.md#avoip) for the

@@ -238,6 +238,13 @@ This repository also contains Argo CD tracking annotations and sync waves. In
 GitOps environments, prefer reconciliation through the owning Argo CD
 application instead of invoking Helm directly.
 
+The repository's future automated validation model is described in the
+[testing and ephemeral environments guide](../../docs/TESTING.md). It is not
+currently safe to assume that this chart can create a disposable KubeVirt
+cluster: the KubeVirt/BMPS path is still being brought up. Shared staging
+services and the vCluster control-plane path are separate prerequisites for
+integration testing that does not require VM or node isolation.
+
 ## Kubelet configuration overrides
 
 Set `Cluster.spec.kubelet.config` to merge Kubernetes kubelet configuration
