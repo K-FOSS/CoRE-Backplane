@@ -4,10 +4,17 @@ metadata:
   name: core-backplane-ops-crossplane-user
   namespace: argocd
 
+  annotations:
+    argocd.argoproj.io/sync-options: 'Prune=false,Delete=false'
+
+  finalizers:
+    - 'resources-finalizer.argocd.argoproj.io'
+
 spec:
   goTemplate: true
 
   syncPolicy:
+    applicationsSync: 'create-update'
     preserveResourcesOnDeletion: true
   # goTemplateOptions:
   #   - 'missingkey=error'
@@ -78,8 +85,10 @@ spec:
 
       syncPolicy:
         syncOptions:
-          - CreateNamespace=true
-          - ServerSideApply=true
+          - 'CreateNamespace=true'
+          - 'ServerSideApply=true'
+          - 'Prune=false'
+          - 'Delete=false'
 
       source:
         path: Operations/SSO/User
