@@ -30,6 +30,41 @@ Kustomize resource is fetched from the official operator release; manual
 installation or recovery must use server-side apply (`kubectl apply
 --server-side`) or `kubectl create`, as documented in the [release notes](https://github.com/kubevirt/kubevirt/releases/tag/v1.10.0).
 
+## SR-IOV network resource injection
+
+KubeVirt v1.10 no longer reads Multus NetworkAttachmentDefinitions to add
+extended resource requests to virt-launcher Pods. The [network resources
+injector](https://github.com/k8snetworkplumbingwg/network-resources-injector/blob/v1.10.0/README.md)
+supplies that admission step for existing SR-IOV NADs; see the [KubeVirt network
+resource injection guide](https://kubevirt.io/user-guide/network/interfaces_and_networks/#network-resource-injection).
+The [owning ApplicationSet](../../Apps/Infra/KubeVirt.yaml) enables it for
+Home1/YVR and DC1/YXL. Its Lovely Kustomize patch appends the [pinned upstream
+Deployment and Service](network-resources-injector/kustomization.yaml), replacing
+the upstream installer with the automatically generated cert-manager Secret
+`network-resources-injector-tls`, mounted at `/etc/tls`, and pins the injector
+image to the v1.10.0 digest. The upstream `--insecure` flag disables webhook client
+certificate authentication because the Kubernetes API server does not present
+a client certificate; the API server still verifies the webhook server against
+the cert-manager-injected CA. Without that flag, API server logs report
+`remote error: tls: certificate required` and `failurePolicy: Ignore` silently
+allows unmodified launcher Pods. K3s does not receive these resources.
+
+The local [integration template](templates/NetworkResourcesInjectorIntegration.yaml)
+grants read access to NADs, creates a self-signed webhook certificate in
+`kube-system`, and has cert-manager inject its CA into the webhook. Admission
+matches Pod creation only in `core-testing`, where the current VMs run. The
+webhook uses `failurePolicy: Ignore` to preserve Pod admission if the injector
+is unavailable; in that case SR-IOV VMs may still fail CNI setup. Moving VMs
+to another namespace requires changing the namespace selector first.
+
+After reconciliation, verify that both injector replicas are Ready, the
+Certificate is Ready, and the webhook has a CA bundle. Create a new SR-IOV VM
+launcher Pod and confirm its compute container requests the extended resources
+named by its NAD annotations before checking Multus attachment. Existing Pods
+are not changed by admission; a failed launcher must be recreated through the
+VM lifecycle after the webhook is healthy. Deleting this stack removes the
+webhook and returns new SR-IOV launchers to the missing-resource failure mode.
+
 ## Dedicated CPUs with DRA
 
 The DC1 [ApplicationSet](../../Apps/Infra/KubeVirt.yaml) enables KubeVirt
