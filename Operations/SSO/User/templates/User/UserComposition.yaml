@@ -30,6 +30,11 @@ spec:
           template: | # yaml 
             {{`
             {{ $userCredsWorkspace := "user-creds-ws" }}
+            {{ $providerType := default "authentik" (get (default (dict) .observed.composite.resource.spec.provider) "type") }}
+            {{ $terraformProviderConfig := `}}{{ required "identity.terraformProvider must be supplied by the tenant ApplicationSet matrix" .Values.identity.terraformProvider | quote }}{{` }}
+            {{- if ne $providerType "authentik" }}
+            {{- fail (printf "User provider.type %q is not implemented by the sso-user Composition" $providerType) }}
+            {{- end }}
 
             #
             # Minio
@@ -124,7 +129,7 @@ spec:
 
             spec:
               providerConfigRef:
-                name: authentik
+                name: {{ $terraformProviderConfig | squote }}
 
               deletionPolicy: Orphan
 
