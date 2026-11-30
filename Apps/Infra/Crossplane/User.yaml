@@ -6,6 +6,9 @@ metadata:
 
 spec:
   goTemplate: true
+
+  syncPolicy:
+    preserveResourcesOnDeletion: true
   # goTemplateOptions:
   #   - 'missingkey=error'
   generators:
@@ -14,34 +17,41 @@ spec:
           - name
 
         generators:
-          - list:
-              elements:
-                - name: core-dc1-talos-prod
-                  values:
-                    hub: false
-                    debug: false
-                    ldapServer: ldap-dc1.mylogin.space
-                    garageS3Enabled: true
-                    garageClusterName: 'observability-garage'
-                    forgejoGarageEnabled: true
+          - matrix:
+              generators:
+                - list:
+                    elements:
+                      - tenantName: 'core.mylogin.space'
+                        terraformProviderName: 'authentik'
+                        clusters:
+                          - name: 'core-dc1-talos-prod'
+                            values:
+                              hub: false
+                              debug: false
+                              ldapServer: 'ldap-dc1.mylogin.space'
+                              garageS3Enabled: true
+                              garageClusterName: 'observability-garage'
+                              forgejoGarageEnabled: true
 
-                - name: core-home1-talos-prod
-                  values:
-                    hub: false
-                    debug: true
-                    ldapServer: ldap-home1.mylogin.space
-                    garageS3Enabled: true
-                    garageClusterName: 'observability-garage'
-                    forgejoGarageEnabled: false
+                          - name: 'core-home1-talos-prod'
+                            values:
+                              hub: false
+                              debug: true
+                              ldapServer: 'ldap-home1.mylogin.space'
+                              garageS3Enabled: true
+                              garageClusterName: 'observability-garage'
+                              forgejoGarageEnabled: false
 
-                - name: 'dc1-k3s-node1'
-                  values:
-                    hub: false
-                    debug: false
-                    ldapServer: ldap-dc1.mylogin.space
-                    garageS3Enabled: false
-                    garageClusterName: 'observability-garage'
-                    forgejoGarageEnabled: false
+                          - name: 'dc1-k3s-node1'
+                            values:
+                              hub: false
+                              debug: false
+                              ldapServer: 'ldap-dc1.mylogin.space'
+                              garageS3Enabled: false
+                              garageClusterName: 'observability-garage'
+                              forgejoGarageEnabled: false
+                - list:
+                    elementsYaml: '{{ .clusters | toJson }}'
 
           - clusters:
               selector:
@@ -81,6 +91,8 @@ spec:
             - name: LOVELY_HELM_MERGE
               value: |- 
                 debug: {{ .values.debug }}
+                identity:
+                  terraformProvider: '{{ .terraformProviderName }}'
                 ldap:
                   server: {{ .values.ldapServer }}
                 s3:
