@@ -1,6 +1,6 @@
 # Talos Image Factory
 
-This stack deploys the [Sidero Labs Talos Image Factory](https://github.com/siderolabs/image-factory) to the YXL infrastructure cluster `core-dc1-talos-prod` in the `core-prod` namespace. The stack is owned by [`Apps/Operations/TalosImageFactory.yaml`](../../Apps/Operations/TalosImageFactory.yaml).
+This stack deploys the [Sidero Labs Talos Image Factory](https://github.com/siderolabs/image-factory) to YXL infrastructure clusters selected from Argo CD cluster labels in the `core-prod` namespace. The selector follows the Cluster API/BMPS-propagated tenant, compute-type, node-type, and region labels. The stack is owned by [`Apps/Operations/TalosImageFactory.yaml`](../../Apps/Operations/TalosImageFactory.yaml).
 
 The `User.mylogin.space/v1alpha1` claim provisions the `talos-image-factory`
 bucket and a long-lived Garage service-account Secret consumed by the Image
