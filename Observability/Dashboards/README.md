@@ -162,8 +162,13 @@ or child folder remains in them. Before importing, the syncer compares the
 desired dashboard with Grafana's existing dashboard by UID and skips an
 unchanged dashboard, preventing refresh events from generating needless
 overwrite alerts. Prometheus dashboards imported from upstream are normalized
-to the repository's `datasource` variable convention, so datasource inputs such
-as `${DS_PROMETHEUS}` do not remain unresolved in the saved dashboard.
+to the repository's `datasource` variable convention. When an upstream
+dashboard supplies a `DS_PROMETHEUS` import input without a dashboard variable,
+the importer adds a [Prometheus datasource
+picker](https://grafana.com/docs/grafana/latest/visualizations/dashboards/variables/add-template-variables/#add-a-data-source-variable)
+before removing the import input. References such as `${DS_PROMETHEUS}` then
+resolve through that picker in the saved dashboard.
+
 Cluster-scoped Prometheus dashboards imported by a syncer also receive visible
 `Cluster`, `Dc`, and `Region` selectors initialized to that syncer's source
 cluster. Before writing the dashboard to Grafana, the syncer adds those
@@ -216,6 +221,10 @@ dashboards and required telemetry:
 - [Traces](../Traces/README.md) provides Tempo mixin dashboards.
 - [Exporters](../Exporters/README.md) provides Hardware Exporters and Node
   Exporter Full dashboards.
+- [Operations/Configuration](../../Operations/Configuration/README.md) provides
+  the Stakater Reloader metrics dashboard.
+- [Operations/Resources](../../Operations/Resources/README.md) provides the
+  Kubernetes Descheduler metrics dashboard.
 - [PostgreSQL](../../Databases/PSQL/README.md) provides the database capacity
   dashboard with its PostgreSQL exporters.
 
@@ -264,14 +273,25 @@ are never stored in Git.
 
 Requests first pass through the HTTPRoute and SecurityPolicy. Envoy Gateway
 uses Authentik for OIDC, validates JWTs, and forwards selected identity claims
-as headers. Grafana has [auth proxy](https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/auth-proxy/)
-configured for those headers. Grafana's generic OAuth block exists but is
-disabled; LDAP remains enabled and reads `ldap-toml` from the ExternalSecret.
+as headers. It also forwards the signed OIDC ID token in the dedicated
+`X-Envoy-OIDC-ID-Token` request header. Grafana's
+[JWT authentication](https://grafana.com/docs/grafana/latest/setup-grafana/configure-access/configure-authentication/jwt/)
+reads that header and independently validates its signature against the
+Authentik application's JWKS endpoint and its exact issuer. URL token login is
+disabled so tokens cannot be accepted from query strings. Envoy does not
+forward the access token in `Authorization`, avoiding collision with Grafana
+service-account bearer tokens. Grafana's older auth-proxy and generic OAuth
+blocks remain present but disabled; LDAP remains enabled and reads `ldap-toml`
+from the ExternalSecret.
 See Grafana's [LDAP documentation](https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/ldap/)
 before changing mappings or bind behavior.
 
 The access path spans Authentik scopes and groups, Envoy claim forwarding,
 Grafana role mapping, and LDAP group mappings. Review those layers together.
+JWT authentication sets `skip_org_role_sync`, so consuming the Envoy token
+does not overwrite existing Grafana organization roles; newly created users
+retain the configured `Editor` default. The token's `preferred_username` is
+the Grafana login and its `email` claim supplies the email address.
 The default LDAP values grant Grafana server-admin to members of `authentik
 Admins` and `Grafana Admins`, while the disabled generic OAuth mapping refers to
 `Network Admins` and `Grafana Editors`. Treat changes to
@@ -354,7 +374,7 @@ helm template dashboards . \
   --set-string cluster.region='example-region' \
   --set grafana.replicas=2 \
   --set-string 'grafana.env.DRAGONFLY_ADDRESS=dragonfly.core-home1-talos-prod.home1.example-region.mylogin.space:6379' \
-  --set-string 'grafana.grafana\.ini.tracing\.opentelemetry\.otlp.address=core-home1-talos-prod-collectors-alloy.core-prod.svc.cluster.local:4317' \
+  --set-string 'grafana.grafana\.ini.tracing\.opentelemetry\.otlp.address=core-collectors-alloy-otlp.core-prod.svc.cluster.local:4317' \
   --set-string 'grafana.grafana\.ini.tracing\.opentelemetry\.otlp.propagation=w3c' \
   --set grafana.ldap.enabled=true \
   --set-string grafana.ldap.existingSecret='grafana-core-ldap'

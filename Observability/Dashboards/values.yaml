@@ -95,6 +95,17 @@ grafana:
       header_property: 'username'
       headers: 'Name:X-name'
       enable_login_token: false
+    auth.jwt:
+      enabled: true
+      header_name: 'X-Envoy-OIDC-ID-Token'
+      username_claim: 'preferred_username'
+      email_claim: 'email'
+      auto_sign_up: true
+      jwk_set_url: 'https://idp.mylogin.space/application/o/grafana-test/jwks/'
+      cache_ttl: '60m'
+      expect_claims: '{"iss":"https://idp.mylogin.space/application/o/grafana-test/"}'
+      skip_org_role_sync: true
+      url_login: false
     auth.generic_oauth:
       enabled: false
       name: 'authentik'
