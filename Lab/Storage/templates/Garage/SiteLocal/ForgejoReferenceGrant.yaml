@@ -1,18 +1,21 @@
-{{- if and .Values.siteLocalGarage.enabled (eq .Values.region "yxl") }}
+{{- if and .Values.siteLocalGarage.enabled (eq .Values.region "yxl") .Values.siteLocalGarage.referenceGrants }}
+{{- range .Values.siteLocalGarage.referenceGrants }}
 apiVersion: garage.rajsingh.info/v1beta1
 kind: GarageReferenceGrant
 metadata:
-  name: 'forgejo-site-local'
-  namespace: {{ .Release.Namespace | squote }}
+  name: {{ .name | squote }}
+  namespace: {{ $.Release.Namespace | squote }}
   annotations:
     argocd.argoproj.io/sync-wave: '2'
 spec:
   from:
-    - kind: 'GarageBucket'
-      namespace: 'core-prod'
-    - kind: 'GarageKey'
-      namespace: 'core-prod'
+    {{- range .from }}
+    - kind: {{ .kind | squote }}
+      namespace: {{ .namespace | squote }}
+    {{- end }}
   to:
     - kind: 'GarageCluster'
-      name: {{ .Values.siteLocalGarage.name | squote }}
+      name: {{ $.Values.siteLocalGarage.name | squote }}
+---
+{{- end }}
 {{- end }}

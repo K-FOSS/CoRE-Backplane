@@ -4,8 +4,11 @@ This stack deploys the [Sidero Labs Talos Image Factory](https://github.com/side
 
 The `User.mylogin.space/v1alpha1` claim provisions the `talos-image-factory`
 bucket and a long-lived Garage service-account Secret consumed by the Image
-Factory. Bucket and credential resources are managed by the existing [SSO User
-Composition](../SSO/User/README.md); this chart does not contain credentials.
+Factory. The Lab Storage ApplicationSet grants this claim's `GarageBucket` and
+`GarageKey` references from `core-prod` to the `lab-garage-local` cluster in
+`core-testing`. Bucket and credential resources are managed by the existing
+[SSO User Composition](../SSO/User/README.md); this chart does not contain
+credentials.
 
 The factory is published at `https://tfactory.<cluster>.<datacenter>.<region>.writemy.codes`. Its S3 cache uses the site-local `lab-garage-local` Garage service in `core-testing` over HTTP port `3900`, while its Talos core, schematic, and generated-installer OCI repositories use the automated build outputs published by the [`kjones/actions-lab` Forgejo project](https://forge.core-dc1-talos-prod.dc1.yxl.writemy.codes/kjones/actions-lab) in the YXL Forgejo registry. The `talos-image-factory-registry` ExternalSecret reads `Username` and `Token` from the `Talos/ImageFactory/Registry` CoreVault path through the `corevault-rootsecrets` ClusterSecretStore, builds a Docker config Secret for the configured registry, and exposes it through `DOCKER_CONFIG`.
 

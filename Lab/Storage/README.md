@@ -73,6 +73,16 @@ select `providerConfigRef.name: lab-garage-local-s3` for site-local S3 work.
 This provisioner can create buckets and has owner, read, and write access to
 every bucket in the independent lab store. Limit its use to trusted lab
 infrastructure; application consumers should use bucket-scoped Garage keys.
+On YXL, the configured [reference grants](templates/Garage/SiteLocal/ForgejoReferenceGrant.yaml)
+permit the named `GarageBucket` and `GarageKey` objects in `core-prod` to
+reference only `lab-garage-local`. The chart defaults
+`siteLocalGarage.referenceGrants` to the Forgejo bucket/key pair, while this
+ApplicationSet overrides that list to include the Talos Image Factory
+consumer. They use the operator's
+[cross-namespace reference rules](https://rajsinghtech.github.io/garage-operator/reference/custom-resources/)
+and retain the default referenced-bucket scope. The Forgejo claim and key are
+owned by the [Development stack](../../Development/README.md); no cross-site
+replication is provided by this local cluster.
 The MinIO Crossplane provider is not used because its MinIO admin API is not
 the Garage S3 API.
 

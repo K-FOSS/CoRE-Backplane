@@ -12,14 +12,19 @@ spec:
   syncPolicy:
     preserveResourcesOnDeletion: true
   generators:
-    - list:
-        elements:
-          - name: 'core-dc1-talos-prod'
-            values:
-              environment: 'prod'
-              datacenter: 'dc1'
-              region: 'yxl'
-              clusterDomain: 'cluster.local'
+    - clusters:
+        selector:
+          matchLabels:
+            mylogin.space/tenant: 'core.mylogin.space'
+            resolvemy.host/computetype: 'baremetal'
+            resolvemy.host/nodetype: 'infra'
+            topology.kubernetes.io/region: 'yxl'
+        values:
+          clusterName: '{{ .name }}'
+          environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
+          clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+          datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
+          region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
   template:
     metadata:
       name: '{{ .name }}-operations-talos-image-factory'
@@ -42,10 +47,13 @@ spec:
               value: |-
                 env: '{{ .values.environment }}'
                 cluster:
-                  name: '{{ .name }}'
+                  name: '{{ .values.clusterName }}'
                   domain: '{{ .values.clusterDomain }}'
                 datacenter: '{{ .values.datacenter }}'
                 region: '{{ .values.region }}'
+                imageFactory:
+                  artifacts:
+                    registry: 'forge.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.writemy.codes'
       destination:
         name: '{{ .name }}'
         namespace: 'core-{{ .values.environment }}'

@@ -129,6 +129,13 @@ spec:
                   remoteKey: 'Garage/LabStorageLocal-{{ .values.region }}'
                   adminTokenProperty: 'AdminToken'
                   rpcSecretProperty: 'RPCSecret'
+                  referenceGrants:
+                    - name: 'forgejo-site-local'
+                      from:
+                        - kind: 'GarageBucket'
+                          namespace: 'core-prod'
+                        - kind: 'GarageKey'
+                          namespace: 'core-prod'
 
                 garageUI:
                   enabled: {{ if eq .values.region "yvr" }}true{{ else }}false{{ end }}

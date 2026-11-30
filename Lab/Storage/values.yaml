@@ -15,9 +15,22 @@ garage:
   enabled: false
   federation:
     enabled: false
+    adminHostnameSuffix: 'mylogin.space'
+
+  tls:
+    serviceName: 'lab-garage-s3'
+    gatewayName: 'main-gw'
+    gatewayNamespace: 'core-prod'
 
 siteLocalGarage:
   enabled: false
+  referenceGrants:
+    - name: 'forgejo-site-local'
+      from:
+        - kind: 'GarageBucket'
+          namespace: 'core-prod'
+        - kind: 'GarageKey'
+          namespace: 'core-prod'
 
 routes:
   publicGateway:
@@ -38,14 +51,6 @@ fileBrowser:
   mountPath: '/usr/share/nginx/html'
   port: 8080
   replicas: 1
-
-garage:
-  tls:
-    serviceName: 'lab-garage-s3'
-    gatewayName: 'main-gw'
-    gatewayNamespace: 'core-prod'
-  federation:
-    adminHostnameSuffix: 'mylogin.space'
 
 garageUI:
   hostname: 'lab-garage-ui.mylogin.space'
