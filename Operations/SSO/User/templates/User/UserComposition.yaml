@@ -59,14 +59,49 @@ spec:
             {{- $mongoTF := "mongo-tf" }}
 
             {{- $kubeTest := "kube-test" }}
+
+            {{- define "observed-resource-ready" -}}
+            {{- $observed := get .context.observed.resources .name -}}
+            {{- if and $observed (eq (getResourceCondition "Ready" $observed).Status "True") }}True{{ else }}False{{ end }}
+            {{- end }}
+
+            {{- define "user-credentials-ready" -}}
+            {{- $observed := get .context.observed.resources .name -}}
+            {{- $details := default (dict) (and $observed $observed.connectionDetails) -}}
+            {{- if and $observed (eq (getResourceCondition "Ready" $observed).Status "True")
+              (kindIs "string" (get $details "username"))
+              (kindIs "string" (get $details "ldapsBIND"))
+              (ne (get $details "username") "")
+              (ne (get $details "ldapsBIND") "") }}True{{ else }}False{{ end }}
+            {{- end }}
+
+            {{- define "preserve-composed-resource" -}}
+            {{- $observed := get .context.observed.resources .name -}}
+            {{- if $observed }}
+            {{- $resource := deepCopy $observed.resource -}}
+            {{- $_ := unset $resource "status" -}}
+            {{- $metadata := default (dict) (get $resource "metadata") -}}
+            {{- range $field := list "uid" "resourceVersion" "generation" "creationTimestamp" "managedFields" }}
+            {{- $_ := unset $metadata $field -}}
+            {{- end }}
+            {{- $annotations := default (dict) (get $metadata "annotations") -}}
+            {{- $_ := set $annotations "gotemplating.fn.crossplane.io/composition-resource-name" .name -}}
+            {{- if and $observed (eq (getResourceCondition "Ready" $observed).Status "True") }}
+            {{- $_ := set $annotations "gotemplating.fn.crossplane.io/ready" "True" -}}
+            {{- else }}
+            {{- $_ := set $annotations "gotemplating.fn.crossplane.io/ready" "False" -}}
+            {{- end }}
+            {{- $_ := set $metadata "annotations" $annotations -}}
+            {{ toYaml $resource }}
+            ---
+            {{- end }}
+            {{- end }}
             ---
             apiVersion: tf.upbound.io/v1beta1
             kind: Workspace
             metadata:
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "user-credentials-ready" (dict "context" $ "name" $userCredsWorkspace) }}'
                 {{ setResourceNameAnnotation $userCredsWorkspace }}
 
             spec:
@@ -374,10 +409,18 @@ spec:
                   }
             ---
 
+            {{- $tfUserCredsWorkspace := getComposedResource . $userCredsWorkspace }}
+            {{- $userCredsConnectionDetails := default (dict) (and $tfUserCredsWorkspace $tfUserCredsWorkspace.connectionDetails) }}
+            {{- $userCredsReady := and $tfUserCredsWorkspace (eq (getResourceCondition "Ready" $tfUserCredsWorkspace).Status "True") }}
+            {{- $userCredsAvailable := and $userCredsReady
+              (kindIs "string" (get $userCredsConnectionDetails "username"))
+              (kindIs "string" (get $userCredsConnectionDetails "ldapsBIND"))
+              (ne (get $userCredsConnectionDetails "username") "")
+              (ne (get $userCredsConnectionDetails "ldapsBIND") "") }}
+
             {{ if and .observed.composite.resource.spec.s3.enabled (ne $.observed.resources nil) }}
             ---
-            {{- $tfUserCredsWorkspace := getComposedResource . $userCredsWorkspace }}
-            {{ if eq (getResourceCondition "Ready" (index .observed.resources $userCredsWorkspace)).Status "True" }}
+            {{ if $userCredsAvailable }}
 
             {{- $buckets := list }}
             {{- $createBuckets := list }}
@@ -416,9 +459,7 @@ spec:
             kind: Bucket
             metadata:
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $bucketName) }}'
                 {{ setResourceNameAnnotation $bucketName }}
             spec:
               providerConfigRef:
@@ -437,9 +478,7 @@ spec:
             metadata:
               name: {{ printf "%.55s-tfminiopolicy" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $tfMinioPolicy) }}'
                 crossplane.io/external-name: {{ printf "%.55s-tfminiopolicy" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
                 {{ setResourceNameAnnotation $tfMinioPolicy }}
 
@@ -584,9 +623,7 @@ spec:
             metadata:
               name: {{ printf "%.55s-tfminio" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $tfMinio) }}'
                 crossplane.io/external-name: {{ printf "%.55s-tfminio" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
                 {{ setResourceNameAnnotation $tfMinio }}
 
@@ -647,9 +684,7 @@ spec:
             kind: Workspace
             metadata:
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $tfMinioCreds) }}'
                 debug.mylogin.space/testing: '{{ $hasPrev }}'
                 {{ setResourceNameAnnotation $tfMinioCreds }}
 
@@ -812,9 +847,7 @@ spec:
 
               annotations:
                 #
-                # TODO: Actually make this check status and shit
                 gotemplating.fn.crossplane.io/ready: 'True'
-                
                 {{ setResourceNameAnnotation $s3Creds }}
             type: Opaque
             ---
@@ -830,7 +863,7 @@ spec:
               name: {{ printf "%.43s-gb-%s" $.observed.composite.resource.metadata.name $bucketHash | lower | replace "_" "-" }}
               namespace: {{ $.observed.composite.resource.spec.claimRef.namespace }}
               annotations:
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" (printf "garage-bucket-%s" $bucketHash)) }}'
                 {{ setResourceNameAnnotation (printf "garage-bucket-%s" $bucketHash) }}
             spec:
               clusterRef:
@@ -850,7 +883,7 @@ spec:
               name: {{ printf "%.52s-garage-key" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
               namespace: {{ .observed.composite.resource.spec.claimRef.namespace }}
               annotations:
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" "garage-key") }}'
                 {{ setResourceNameAnnotation "garage-key" }}
             spec:
               clusterRef:
@@ -885,19 +918,42 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{ else }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $tfMinioPolicy) }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $tfMinio) }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $tfMinioCreds) }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $s3Creds) }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $s3ServiceAccountCreds) }}
+            {{- $userOutputs := default (dict) (and $tfUserCredsWorkspace $tfUserCredsWorkspace.status.atProvider.outputs) }}
+            {{- $observedUsername := get $userOutputs "username" }}
+            {{- if and (kindIs "string" $observedUsername) (ne $observedUsername "") }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $observedUsername) }}
+            {{- if eq (default "minio" $.observed.composite.resource.spec.s3.backend) "garage" }}
+            {{- $userBucketHash := $observedUsername | sha256sum | trunc 12 }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" (printf "garage-bucket-%s" $userBucketHash)) }}
+            {{- end }}
+            {{- end }}
+            {{- range $bucketName := .observed.composite.resource.spec.s3.buckets }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $bucketName) }}
+            {{- if eq (default "minio" $.observed.composite.resource.spec.s3.backend) "garage" }}
+            {{- $bucketHash := $bucketName | sha256sum | trunc 12 }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" (printf "garage-bucket-%s" $bucketHash)) }}
+            {{- end }}
+            {{- end }}
+            {{- if eq (default "minio" .observed.composite.resource.spec.s3.backend) "garage" }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" "garage-key") }}
+            {{- end }}
+            {{- end }}
 
             {{- if and .observed.composite.resource.spec.psql.enabled (ne $.observed.resources nil) }}
-            {{- $tfUserCredsWorkspace := getComposedResource . $userCredsWorkspace }}
-            {{ if eq (getResourceCondition "Ready" (index .observed.resources $userCredsWorkspace)).Status "True" }}
+            {{ if $userCredsAvailable }}
             apiVersion: postgresql.sql.crossplane.io/v1alpha1
             kind: Role
             metadata:
               name: {{ lower (( index $.observed.resources $userCredsWorkspace ).connectionDetails.username | b64dec) }}
 
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $psqlRole) }}'
                 crossplane.io/external-name: '{{ ( index $.observed.resources $userCredsWorkspace ).connectionDetails.username | b64dec }}'
                 {{ setResourceNameAnnotation $psqlRole }}
             spec:
@@ -923,10 +979,7 @@ spec:
               name: {{ $psqlDBName }}
 
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
-                
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $psqlDatabase) }}'
                 crossplane.io/external-name: '{{ $psqlDBName }}'
 
                 {{ setResourceNameAnnotation $psqlDatabase }}
@@ -966,9 +1019,7 @@ spec:
             kind: Workspace
             metadata:
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $psqlTF) }}'
                 {{ setResourceNameAnnotation $psqlTF }}
 
             spec:
@@ -1121,15 +1172,19 @@ spec:
             ---
             {{- end }}
             {{- end }}
+            {{ else }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $psqlRole) }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $psqlDatabase) }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $psqlTF) }}
+            {{- end }}
 
             {{- if and .observed.composite.resource.spec.mongodb.enabled (ne $.observed.resources nil) }}
-            {{- $tfUserCredsWorkspace := getComposedResource . $userCredsWorkspace }}
-            {{ if eq (getResourceCondition "Ready" (index .observed.resources $userCredsWorkspace)).Status "True" }}
+            {{ if $userCredsAvailable }}
             apiVersion: tf.upbound.io/v1beta1
             kind: Workspace
             metadata:
               annotations:
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $mongoTF) }}'
                 {{ setResourceNameAnnotation $mongoTF }}
 
             spec:
@@ -1201,10 +1256,13 @@ spec:
             ---
             {{- end }}
             {{- end }}
+            {{ else }}
+            {{ template "preserve-composed-resource" (dict "context" $ "name" $mongoTF) }}
+            {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: CompositeConnectionDetails
-            {{ if eq $.observed.resources nil }}
+            {{ if not $userCredsAvailable }}
             data: {}
             {{ else }}
             data:
