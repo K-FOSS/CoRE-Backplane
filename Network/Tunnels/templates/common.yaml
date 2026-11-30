@@ -29,6 +29,22 @@ global:
   nameOverride: "{{ .Release.Name }}"
 {{ end }}
 
+podMonitor:
+  {{- range $tunneler := .Values.tunnelers }}
+  {{- $frrDisabled := and (hasKey $tunneler "frr") (hasKey $tunneler.frr "enabled") (not $tunneler.frr.enabled) }}
+  {{- if and (not $frrDisabled) (dig "frr" "exporter" "enabled" true $tunneler) }}
+  {{ $tunneler.name }}-frr-exporter:
+    enabled: true
+    forceRename: '{{ $.Release.Name }}-{{ $tunneler.name }}-frr-exporter'
+    controller:
+      identifier: 'tunneler-{{ $tunneler.name }}'
+    podMetricsEndpoints:
+      - port: 'frr-metrics'
+        path: '/metrics'
+        interval: '30s'
+  {{- end }}
+  {{- end }}
+
 controllers:
   {{- range $tunIndex, $tunneler := .Values.tunnelers }}
   tunneler-{{ $tunneler.name }}:
@@ -387,6 +403,34 @@ controllers:
             add: 
               - 'NET_ADMIN'
               - 'SYS_ADMIN'
+      {{- if dig "frr" "exporter" "enabled" true $tunneler }}
+      frr-exporter:
+        image:
+          repository: {{ dig "frr" "exporter" "image" "repository" "ghcr.io/tynany/frr_exporter" $tunneler }}
+          tag: '{{ dig "frr" "exporter" "image" "tag" "v1.12.0@sha256:33ff64b0c07192ea62fb403df434c22229c141ce3a22f846341a4ca6e81a24bf" $tunneler }}'
+          pullPolicy: '{{ dig "frr" "exporter" "image" "pullPolicy" "IfNotPresent" $tunneler }}'
+
+        args:
+          - '--frr.socket.dir-path=/var/run/frr'
+          - '--collector.ospf'
+
+        ports:
+          - name: 'frr-metrics'
+            containerPort: {{ dig "frr" "exporter" "port" 9342 $tunneler }}
+            protocol: TCP
+
+        resources:
+          {{- toYaml (dig "frr" "exporter" "resources" (dict "requests" (dict "cpu" "25m" "memory" "64Mi") "limits" (dict "cpu" "250m" "memory" "256Mi")) $tunneler) | nindent 10 }}
+
+        securityContext:
+          privileged: false
+          allowPrivilegeEscalation: false
+          runAsNonRoot: false
+          runAsUser: 0
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+      {{- end }}
       {{- end }}
 
       {{- $wireguardTunnels := list }}
@@ -492,6 +536,17 @@ controllers:
 persistence:
   {{- range $tunIndex, $tunneler := .Values.tunnelers }}
   {{- if not (and (hasKey $tunneler "frr") (hasKey $tunneler.frr "enabled") (not $tunneler.frr.enabled)) }}
+  {{- if dig "frr" "exporter" "enabled" true $tunneler }}
+  {{ $tunneler.name }}-frr-sockets:
+    enabled: true
+    type: emptyDir
+    advancedMounts:
+      tunneler-{{ $tunneler.name }}:
+        frr:
+          - path: '/var/run/frr'
+        frr-exporter:
+          - path: '/var/run/frr'
+  {{- end }}
   {{ $tunneler.name }}-frrconfig:
     enabled: true
 
