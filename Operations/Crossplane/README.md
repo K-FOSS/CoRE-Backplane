@@ -2,7 +2,48 @@
 
 This stack installs Crossplane, provider packages, functions, and provider configurations for CoRE. It is owned by the [Crossplane ApplicationSet](../../Apps/Infra/Crossplane/Crossplane.yaml) and is part of the [Operations deployment set](../README.md).
 
-The stack uses the official [Crossplane Helm chart](https://github.com/crossplane/crossplane/tree/main/cluster/charts/crossplane) and follows the upstream [Crossplane installation guide](https://docs.crossplane.io/latest/software/install/).
+## Crossplane and provider versions
+
+These are the versions declared by the [Helm chart](Chart.yaml), [values](values.yaml), and provider manifests in this stack. Documentation links point to the source at the installed package version, so they match the APIs and behavior shipped here.
+
+| Component | Version | Documentation | Project repository | Provider details |
+| --- | --- | --- | --- | --- |
+| Crossplane | `2.1.5` | [v2.1.5 Helm chart README](https://github.com/crossplane/crossplane/blob/v2.1.5/cluster/charts/crossplane/README.md) | [crossplane/crossplane](https://github.com/crossplane/crossplane) | Core controller, package manager, and composition engine. |
+| Authentik provider | `v0.1.0-1.g74ef781` | [Provider README at package commit](https://github.com/MacroPower/provider-authentik/blob/74ef781c86d818f518a3d13c2706bce440854617/README.md) | [MacroPower/provider-authentik](https://github.com/MacroPower/provider-authentik) | Manages Authentik API resources through Upjet. |
+| Kubernetes provider | `v1.0.0` | [v1.0.0 provider README](https://github.com/crossplane-contrib/provider-kubernetes/blob/v1.0.0/README.md) | [crossplane-contrib/provider-kubernetes](https://github.com/crossplane-contrib/provider-kubernetes) | Manages Kubernetes objects on the configured cluster. |
+| MinIO provider | `v0.4.5` | [v0.4.5 provider README](https://github.com/vshn/provider-minio/blob/v0.4.5/README.md) | [vshn/provider-minio](https://github.com/vshn/provider-minio) | Manages MinIO resources, including buckets and users. |
+| SQL provider | `v0.14.0` | [v0.14.0 provider README](https://github.com/crossplane-contrib/provider-sql/blob/v0.14.0/README.md) | [crossplane-contrib/provider-sql](https://github.com/crossplane-contrib/provider-sql) | Manages databases, users, roles, and grants in existing SQL servers. |
+| Terraform provider | `v0.20.1` | [v0.20.1 provider README](https://github.com/crossplane-contrib/provider-terraform/blob/v0.20.1/README.md) | [crossplane-contrib/provider-terraform](https://github.com/crossplane-contrib/provider-terraform) | Reconciles Terraform `Workspace` resources. The `dc1-k3s-node1` target uses the site registry image at the same version. |
+| Vault provider | `v2.1.0` | [v2.1.0 provider README](https://github.com/upbound/provider-vault/blob/v2.1.0/README.md) | [upbound/provider-vault](https://github.com/upbound/provider-vault) | Manages HashiCorp Vault resources through Upjet. |
+
+## Monitoring and dashboard
+
+Crossplane core and RBAC manager metrics are enabled through the official
+chart's `crossplane.metrics.enabled` value. The chart exposes port `8080` and
+adds the standard Prometheus scrape annotations described in the upstream
+[Crossplane metrics guide](https://docs.crossplane.io/latest/guides/metrics/).
+The shared Alloy collector discovers those annotated pods and writes their
+metrics to Mimir. The Terraform `DeploymentRuntimeConfig` applies the same
+annotations to provider pods so controller-runtime and managed-resource
+metrics cover the provider responsible for Terraform Workspaces as well as
+Crossplane core.
+
+[`CrossplaneDashboard.yaml`](templates/CrossplaneDashboard.yaml) publishes the
+dashboard ConfigMap in `core-prod`, an explicitly approved namespace watched by
+the shared dashboard syncer. It is filed under Grafana's `Infrastructure`
+folder and scopes queries by the collector-provided `cluster` label and the
+selected Crossplane namespace. The dashboard covers scrape health, reconcile
+errors and latency, managed-resource readiness and sync state, queue depth, and
+queue retries.
+
+Crossplane does not publish an official Grafana dashboard. This dashboard
+adapts the controller-runtime panels from Orange's community
+[`grafana-crossplane-dashboard.json`](https://github.com/orange-cloudfoundry/crossplane-benchmark/blob/8889976d2e44663ee92b3af4f00bae467ff63a9d/monitoring/grafana-crossplane-dashboard.json)
+at immutable commit `8889976d2e44663ee92b3af4f00bae467ff63a9d` and replaces its
+environment-specific API-server queries with current metrics from the official
+Crossplane metrics guide. After reconciliation, verify both core and provider
+targets are up and confirm the dashboard variables return the intended cluster
+and namespace before relying on aggregate panels.
 
 ## Ownership and targets
 
@@ -71,6 +112,15 @@ pair ID for a provider's `signing_key`. This avoids fetching private-key and
 certificate payloads that Terraform does not consume. Keep either fetch option
 enabled only when a Workspace explicitly uses that data source output. See the Authentik provider's
 [certificate-key-pair data source schema](https://github.com/goauthentik/terraform-provider-authentik/blob/main/docs/data-sources/certificate_key_pair.md).
+
+The shared Authentik Terraform ProviderConfig also pins the
+[HashiCorp Random provider to 3.9.1](https://registry.terraform.io/providers/hashicorp/random/3.9.1).
+The `User` OIDC Composition uses its `random_id` resource when a claim omits
+`spec.oidc.clientId`; existing Authentik Workspaces also use `random_password`.
+Review plans for those Workspaces after this provider constraint changes, since
+Terraform may initialize a different Random provider version than one used by
+an existing Workspace. Do not accept a plan that replaces existing identity
+credentials without an explicit rotation decision.
 
 ## Operations and verification
 
