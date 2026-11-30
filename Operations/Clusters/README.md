@@ -293,6 +293,36 @@ a Talos strategic-merge delete patch. Nodes therefore use Talos's default
 registry endpoints instead of registry mirrors or credentials embedded in the
 base machine configuration. This patch applies independently of the kubelet
 document migration and removes the entire registry configuration on each node.
+For nodes running Talos v1.14 or newer, the Workspace removes the inherited
+`machine.logging` configuration with a strategic-merge delete patch, then
+applies the logging destinations declared on the Cluster and ClusterNode.
+This follows the detected installed version, so the cleanup applies during an
+upgrade as soon as the node is running v1.14; older nodes retain the inherited
+configuration until then.
+
+### Talos log destinations
+
+Set `Cluster.spec.logging.destinations` to send Talos machine logs to targets
+shared by every node. Add `ClusterNode.spec.overrides.logging.destinations` to
+append node-specific targets; node destinations do not replace the cluster
+list. Each destination requires an `endpoint` using TCP or UDP and
+`format: 'json_lines'`. Optional `extraTags` are attached to each log message.
+These fields render into Talos `machine.logging.destinations` and are applied
+through the node Terraform Workspace. Talos v1.14 and newer first remove the
+inherited legacy logging block, then apply this declared destination list.
+
+See the upstream [Talos machine configuration reference](https://docs.siderolabs.com/talos/v1.14/reference/configuration/v1alpha1/config)
+for the logging destination fields and supported endpoint formats.
+
+```yaml
+spec:
+  logging:
+    destinations:
+      - endpoint: 'tcp://logs.example.net:8092'
+        format: 'json_lines'
+        extraTags:
+          site: 'dc1'
+```
 
 ## Cluster-wide sysctls
 
@@ -372,6 +402,39 @@ Additional per-node Cilium advertisements can be supplied with
 `ClusterNode.spec.bgp.advertisements`. See Cilium's [BGP advertisement
 reference](https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane-configuration/)
 for the supported advertisement types and selectors.
+
+### Node BGP instances
+
+`Cluster.spec.bgp.instances` supplies defaults to every ClusterNode;
+`ClusterNode.spec.bgp.instances` adds instances for one node. Each instance has
+an ASN, name, `type`, and peers. The existing `cilium` type creates a
+`CiliumBGPNodeConfig` instance. The `frr` type adds numbered peers to the
+node's existing `FRRConfiguration` in `kube-system`; this FRR process uses ASN
+`64512` for its Cilium loopback session, so an `frr` instance must also use
+`64512`. Its external peers receive the existing `CILIUM` outbound prefix
+list. These Kubernetes resources require the respective Cilium or FRR-K8s
+controllers and their CRDs to be ready. See [Cilium BGP](https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane-configuration/)
+and [FRR-K8s configuration](https://github.com/metallb/frr-k8s/tree/main/config).
+
+The `talos` type generates a native `BGPInstanceConfig` for Talos v1.14 or
+newer. Set `advertise` to the node link names or aliases whose connected
+prefixes should be announced, and optionally set `routerID`, `multipath`,
+and `installRoutes`. A peer uses `address` for a numbered session or `link`
+for an unnumbered session, plus `asn`; `passive` is optional. The Talos
+document is appended to the node's machine configuration only after both the
+installed and intended versions support v1.14 multi-document configuration.
+On nodes upgrading from older Talos, a subsequent reconcile is needed after
+the upgrade before BGP starts. Talos owns routes learned by this speaker;
+coordinate its listening address and port with Cilium and FRR before enabling
+another BGP instance on the same node. See the [Talos BGPInstanceConfig
+reference](https://docs.siderolabs.com/talos/v1.14/reference/configuration/network/bgpinstanceconfig).
+
+Check the rendered composition and per-node Terraform machine configuration,
+then inspect `talosctl get bgppeerstatus` and the peer's BGP session and route
+table. For Cilium and FRR, inspect `CiliumBGPNodeConfig`, `FRRConfiguration`,
+and their controller status. Revert by removing the instance from Git and
+allowing the responsible Talos, Cilium, or FRR reconciler to remove its
+configuration; verify withdrawn routes before relying on the old path.
 
 ```yaml
 spec:
