@@ -16,6 +16,31 @@ These are the versions declared by the [Helm chart](Chart.yaml), [values](values
 | Terraform provider | `v0.20.1` | [v0.20.1 provider README](https://github.com/crossplane-contrib/provider-terraform/blob/v0.20.1/README.md) | [crossplane-contrib/provider-terraform](https://github.com/crossplane-contrib/provider-terraform) | Reconciles Terraform `Workspace` resources. The `dc1-k3s-node1` target uses the site registry image at the same version. |
 | Vault provider | `v2.1.0` | [v2.1.0 provider README](https://github.com/upbound/provider-vault/blob/v2.1.0/README.md) | [upbound/provider-vault](https://github.com/upbound/provider-vault) | Manages HashiCorp Vault resources through Upjet. |
 
+## Terraform providers used by Workspaces
+
+The Crossplane `provider-terraform` package runs Terraform plugins selected by each `tf.upbound.io` `ProviderConfig` or inline `Workspace` configuration. The provider name links to documentation for the declared version; the configuration link identifies where this repository pins it. This inventory includes conditional and site-specific stacks, so a declared plugin is not necessarily running on every cluster. These Terraform plugins are separate from the Crossplane provider packages above.
+
+| Terraform provider name and versioned docs | Version | Project repository | Repository configuration and use |
+| --- | --- | --- | --- |
+| [aminueza/minio](https://registry.terraform.io/providers/aminueza/minio/3.2.2/docs) | `3.2.2` | [terraform-provider-minio](https://github.com/aminueza/terraform-provider-minio) | [`minio-s3`](templates/Providers/Terraform/Minio/MinioTF.yaml): shared MinIO resources. |
+| [aminueza/minio](https://registry.terraform.io/providers/aminueza/minio/3.6.3/docs) | `3.6.3` | [terraform-provider-minio](https://github.com/aminueza/terraform-provider-minio) | [Tenant S3 ProviderConfigs](../../Storage/S3/TenantLab/templates/Crossplane.yaml): site and peer MinIO resources. |
+| [cyrilgdn/postgresql](https://registry.terraform.io/providers/cyrilgdn/postgresql/1.21.1-beta.1/docs) | `1.21.1-beta.1` | [terraform-provider-postgresql](https://github.com/cyrilgdn/terraform-provider-postgresql) | [`psql`](templates/Providers/Terraform/PSQL/PSQLProvider.yaml) and [site PostgreSQL ProviderConfig](../../Databases/PSQL/templates/PSQL/Crossplane/PSQLTFProvider.yaml): databases, roles, and grants. |
+| [dell/redfish](https://registry.terraform.io/providers/dell/redfish/1.5.0/docs) | `1.5.0` | [terraform-provider-redfish](https://github.com/dell/terraform-provider-redfish) | [`tf-provisioning`](templates/Providers/Terraform/Provisioning/ProvisioningTF.yaml): physical machine provisioning. |
+| [e-breuninger/netbox](https://registry.terraform.io/providers/e-breuninger/netbox/3.10.0/docs) | `3.10.0` | [terraform-provider-netbox](https://github.com/e-breuninger/terraform-provider-netbox) | [NetBox ProviderConfig](../../Network/IPAM/templates/Netbox/NBTerraform.yaml): IPAM objects. |
+| [goauthentik/authentik](https://registry.terraform.io/providers/goauthentik/authentik/2026.8.0/docs) | `2026.8.0` | [terraform-provider-authentik](https://github.com/goauthentik/terraform-provider-authentik) | [`authentik`](templates/Providers/Terraform/Authentik/AuthentikTerraformConfig.yaml): identities and applications. |
+| [goharbor/harbor](https://registry.terraform.io/providers/goharbor/harbor/3.10.19/docs) | `3.10.19` | [terraform-provider-harbor](https://github.com/goharbor/terraform-provider-harbor) | [Harbor ProviderConfig](../../Development/templates/Harbor/Terraform/HarborTFProvider.yaml): registry configuration. |
+| [grafana/grafana](https://registry.terraform.io/providers/grafana/grafana/4.49.0/docs) | `4.49.0` | [terraform-provider-grafana](https://github.com/grafana/terraform-provider-grafana) | [Grafana ProviderConfig](../../Observability/Dashboards/templates/GrafanaDashboardSyncProvider.yaml): dashboard service configuration. |
+| [hashicorp/aws](https://registry.terraform.io/providers/hashicorp/aws/5.100.0/docs) | `5.100.0` | [terraform-provider-aws](https://github.com/hashicorp/terraform-provider-aws) | [Site-local Garage ProviderConfig](../../Lab/Storage/templates/Garage/SiteLocal/SiteLocalGarageCrossplane.yaml): Garage's S3-compatible API. |
+| [hashicorp/http](https://registry.terraform.io/providers/hashicorp/http/3.4.1/docs) | `3.4.1` | [terraform-provider-http](https://github.com/hashicorp/terraform-provider-http) | [`minio-s3`](templates/Providers/Terraform/Minio/MinioTF.yaml) and [Tenant S3 ProviderConfigs](../../Storage/S3/TenantLab/templates/Crossplane.yaml): HTTP data sources. |
+| [hashicorp/http](https://registry.terraform.io/providers/hashicorp/http/3.4.5/docs) | `3.4.5` | [terraform-provider-http](https://github.com/hashicorp/terraform-provider-http) | [NetBox ProviderConfig](../../Network/IPAM/templates/Netbox/NBTerraform.yaml): HTTP data sources. |
+| [hashicorp/local](https://registry.terraform.io/providers/hashicorp/local/2.8.0/docs) | `2.8.0` | [terraform-provider-local](https://github.com/hashicorp/terraform-provider-local) | [Cluster composition Workspace](../Clusters/templates/CrossplaneOps/ClusterComposition.yaml): local files for cluster configuration. |
+| [hashicorp/random](https://registry.terraform.io/providers/hashicorp/random/3.9.1/docs) | `3.9.1` | [terraform-provider-random](https://github.com/hashicorp/terraform-provider-random) | [`authentik`](templates/Providers/Terraform/Authentik/AuthentikTerraformConfig.yaml): generated values used by identity Workspaces. |
+| [hashicorp/vault](https://registry.terraform.io/providers/hashicorp/vault/3.24.0/docs) | `3.24.0` | [terraform-provider-vault](https://github.com/hashicorp/terraform-provider-vault) | [Vault ProviderConfig](../../Hashicorp/Vault/templates/VaultTF.yaml): Vault configuration. |
+| [RiskIdent/mongodb-driver](https://registry.terraform.io/providers/RiskIdent/mongodb-driver/0.2.1/docs) | `0.2.1` | [terraform-provider-mongodb-driver](https://github.com/RiskIdent/terraform-provider-mongodb-driver) | [MongoDB ProviderConfig](../../Databases/MongoDB/templates/Crossplane/MongoDBCrossplane.yaml): MongoDB users and grants. |
+| [siderolabs/talos](https://registry.terraform.io/providers/siderolabs/talos/0.8.1/docs) | `0.8.1` | [terraform-provider-talos](https://github.com/siderolabs/terraform-provider-talos) | [`tf-talos`](../Clusters/templates/CrossplaneOps/TFTalosFactory.yaml): Talos factory configuration. |
+| [siderolabs/talos](https://registry.terraform.io/providers/siderolabs/talos/0.12.0/docs) | `0.12.0` | [terraform-provider-talos](https://github.com/siderolabs/terraform-provider-talos) | [Cluster composition Workspace](../Clusters/templates/CrossplaneOps/ClusterComposition.yaml): Talos v1.14 machine configuration. |
+| [xiwenc/redis](https://registry.terraform.io/providers/xiwenc/redis/0.2.1/docs) | `0.2.1` | [terraform-provider-redis](https://github.com/xiwenc/terraform-provider-redis) | [Dragonfly ProviderConfig](../../Storage/Dragonfly/CoRE/templates/TFProvider.yaml): Redis-compatible Dragonfly configuration. |
+
 ## Monitoring and dashboard
 
 Crossplane core and RBAC manager metrics are enabled through the official
@@ -113,14 +138,14 @@ certificate payloads that Terraform does not consume. Keep either fetch option
 enabled only when a Workspace explicitly uses that data source output. See the Authentik provider's
 [certificate-key-pair data source schema](https://github.com/goauthentik/terraform-provider-authentik/blob/main/docs/data-sources/certificate_key_pair.md).
 
-The shared Authentik Terraform ProviderConfig also pins the
+The shared Authentik Terraform ProviderConfig already pins the
 [HashiCorp Random provider to 3.9.1](https://registry.terraform.io/providers/hashicorp/random/3.9.1).
 The `User` OIDC Composition uses its `random_id` resource when a claim omits
 `spec.oidc.clientId`; existing Authentik Workspaces also use `random_password`.
-Review plans for those Workspaces after this provider constraint changes, since
-Terraform may initialize a different Random provider version than one used by
-an existing Workspace. Do not accept a plan that replaces existing identity
-credentials without an explicit rotation decision.
+If the Random pin changes later, existing Workspaces locked to another version
+need the same scoped `terraform init -upgrade` procedure described above.
+Review each resulting plan and `Synced`/`Ready` condition; do not accept a plan
+that replaces identity credentials without an explicit rotation decision.
 
 ## Operations and verification
 
