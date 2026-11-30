@@ -33,6 +33,7 @@ this document focuses on its observed template behavior.
 User claim
   -> XUser composite
   -> function-go-templating
+  -> explicit User flow readiness gates
   -> Terraform Workspace using ProviderConfig/authentik
   -> Authentik user + generated username/password
   -> claim connection Secret
@@ -49,7 +50,12 @@ User claim
 The base Terraform Workspace generates a random username when `spec.username`
 is absent, generates a password, resolves `LDAPService` plus any groups in
 `spec.groups`, and creates the Authentik user. Later resources wait for that
-Workspace's connection details. It receives a MongoDB input only when
+Workspace to be Ready and for its username and LDAP bind connection details to
+be string-valued before decoding or consuming them. This prevents a transient
+missing intermediate Secret from failing the entire composition. Existing
+optional composed resources are preserved in the desired set while this gate is
+closed; new dependent resources are held back until the prerequisite is ready.
+It receives a MongoDB input only when
 `spec.mongodb.enabled` is true. Otherwise that optional Terraform input and
 its outputs are null, and no MongoDB connection keys are published.
 
@@ -63,7 +69,9 @@ it does not prove a `User` claim completed.
 ## Prerequisites
 
 - Crossplane with composition pipeline support.
-- `function-go-templating`, named `function-go-templating` by default.
+- `function-go-templating`, named `function-go-templating` by default. The User
+  Composition implements its own readiness gates from observed resource
+  conditions and connection details.
 - provider-terraform and an Authentik-capable Terraform
   `ProviderConfig` named `authentik`.
 - An Authentik group named `LDAPService`.
@@ -394,6 +402,14 @@ user deprovisioning.
 
 ## Validation
 
+The desired progression from chart validation to a real staging lifecycle test
+is documented in the repository's
+[testing and ephemeral environments guide](../../../docs/TESTING.md). There is
+not yet an automated staging runtime for this Composition. The first useful
+integration target is a resettable Authentik/LDAP, PostgreSQL, and object
+storage runtime, optionally behind a vCluster; KubeVirt/BMPS should be reserved
+for tests that require VM, Talos, or node-provisioning behavior.
+
 Render the chart without creating the debug claim:
 
 ```sh
@@ -428,17 +444,31 @@ kubectl get buckets.minio.crossplane.io
 kubectl -n core-prod get garagebuckets.garage.rajsingh.info
 kubectl -n core-prod get garagekeys.garage.rajsingh.info
 kubectl -n core-prod get workspace -o wide
+kubectl -n core-prod get events --sort-by=.lastTimestamp
 ```
 
 Start with claim/composite conditions, then the base Authentik Workspace,
 then optional feature resources. A missing downstream resource commonly means
 the base Workspace is not Ready or has not exposed connection details.
 
+The Composition publishes an `S3Ready` condition on the composite and claim.
+For MinIO it covers the bucket resources, policy Workspace, attachment
+Workspace, and optional temporary-credential Workspace. For Garage it covers
+the retained bucket resources, policy/attachment resources, and optional
+`GarageKey`. The `gotemplating.fn.crossplane.io/ready` annotation on each
+MinIO/Garage composed resource is derived from that resource's observed
+`Ready` condition; the Authentik Workspace health annotation is unchanged.
+Crossplane and the Garage/MinIO controllers remain the source of Kubernetes
+Events, so inspect Events together with the durable `S3Ready` condition.
+
 ## Known risks and deprovisioning
 
-- Several composed resources are annotated ready unconditionally. A `Ready`
-  composite can therefore overstate downstream health; verify the external
-  Authentik, PostgreSQL, MinIO, and Garage resources.
+- Resource readiness follows the User flow's explicit gates. The base Workspace
+  must be `Ready=True` and expose non-empty username and LDAP bind details before
+  dependent resources are rendered. Downstream resources report readiness from
+  their own observed `Ready` condition; generated connection Secrets are marked
+  ready only when their data exists. Verify the external Authentik, PostgreSQL,
+  MinIO, and Garage resources.
 - Identity creation, policy changes, database grants, and credential issuance
   are security-sensitive. Review provider access and target namespaces before
   accepting claims from additional tenants.
@@ -448,8 +478,10 @@ the base Workspace is not Ready or has not exposed connection details.
 - Hostnames, ports, the LDAP bind DN suffix, and the `LDAPService` group are
   hardcoded in the composition rather than sourced consistently from values.
 - The S3 branch contains complex time-based credential refresh logic and
-  assumes intermediate resources and connection keys exist. Exercise it in a
-  non-critical namespace before first use or provider upgrades.
+  depends on the base Workspace's connection details. If the intermediate
+  connection Secret is missing, downstream resources wait for it to return
+  instead of being rendered with incomplete credentials. Exercise the branch
+  in a non-critical namespace before first use or provider upgrades.
 - Usernames become external resource names. Changing a username can replace
   identity and authorization state rather than performing a harmless rename.
 - Orphaned buckets and databases require an explicit retention or removal

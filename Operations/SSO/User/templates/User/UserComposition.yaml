@@ -59,6 +59,59 @@ spec:
             {{- $mongoTF := "mongo-tf" }}
 
             {{- $kubeTest := "kube-test" }}
+
+            {{- define "observed-resource-ready" -}}
+            {{- $observed := get .context.observed.resources .name -}}
+            {{- if and $observed (eq (getResourceCondition "Ready" $observed).Status "True") }}True{{ else }}False{{ end }}
+            {{- end }}
+
+            {{- define "s3-resources-ready" -}}
+            {{- $root := .context -}}
+            {{- $s3 := $root.observed.composite.resource.spec.s3 -}}
+            {{- if not $s3.enabled }}True{{ else }}
+            {{- $ready := true -}}
+            {{- $backend := default "minio" $s3.backend -}}
+            {{- if eq $backend "minio" -}}
+            {{- $policy := get $root.observed.resources "tf-minio-policy" -}}
+            {{- if not (and $policy (eq (getResourceCondition "Ready" $policy).Status "True")) }}{{ $ready = false }}{{ end -}}
+            {{- $attachment := get $root.observed.resources "tf-minio" -}}
+            {{- if not (and $attachment (eq (getResourceCondition "Ready" $attachment).Status "True")) }}{{ $ready = false }}{{ end -}}
+            {{- end -}}
+            {{- $base := get $root.observed.resources "user-creds-ws" -}}
+            {{- $outputs := default (dict) (and $base $base.status.atProvider.outputs) -}}
+            {{- $username := get $outputs "username" -}}
+            {{- if ne $s3.createUserBucket false -}}
+            {{- if not (kindIs "string" $username) }}
+            {{ $ready = false }}
+            {{- else -}}
+            {{- $userBucketName := $username -}}
+            {{- if eq $backend "garage" }}{{ $userBucketName = printf "garage-bucket-%s" ($username | sha256sum | trunc 12) }}{{ end -}}
+            {{- $userBucket := get $root.observed.resources $userBucketName -}}
+            {{- if not (and $userBucket (eq (getResourceCondition "Ready" $userBucket).Status "True")) }}{{ $ready = false }}{{ end -}}
+            {{- end -}}
+            {{- end -}}
+            {{- if ne $s3.createBuckets false -}}
+            {{- range $bucketName := $s3.buckets }}
+            {{- $bucketResourceName := $bucketName -}}
+            {{- if eq $backend "garage" }}{{ $bucketResourceName = printf "garage-bucket-%s" ($bucketName | sha256sum | trunc 12) }}{{ end -}}
+            {{- $bucket := get $root.observed.resources $bucketResourceName -}}
+            {{- if not (and $bucket (eq (getResourceCondition "Ready" $bucket).Status "True")) }}{{ $ready = false }}{{ end -}}
+            {{- end -}}
+            {{- end -}}
+            {{- if eq $backend "minio" -}}
+            {{- if $s3.createCredentials -}}
+            {{- $temporaryCredentials := get $root.observed.resources "tf-minio-creds" -}}
+            {{- if not (and $temporaryCredentials (eq (getResourceCondition "Ready" $temporaryCredentials).Status "True")) }}{{ $ready = false }}{{ end -}}
+            {{- end -}}
+            {{- else -}}
+            {{- if $s3.createServiceAccount -}}
+            {{- $garageKey := get $root.observed.resources "garage-key" -}}
+            {{- if not (and $garageKey (eq (getResourceCondition "Ready" $garageKey).Status "True")) }}{{ $ready = false }}{{ end -}}
+            {{- end -}}
+            {{- end -}}
+            {{- if $ready }}True{{ else }}False{{ end }}
+            {{- end -}}
+            {{- end }}
             ---
             apiVersion: tf.upbound.io/v1beta1
             kind: Workspace
@@ -416,9 +469,7 @@ spec:
             kind: Bucket
             metadata:
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $bucketName) }}'
                 {{ setResourceNameAnnotation $bucketName }}
             spec:
               providerConfigRef:
@@ -437,9 +488,7 @@ spec:
             metadata:
               name: {{ printf "%.55s-tfminiopolicy" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $tfMinioPolicy) }}'
                 crossplane.io/external-name: {{ printf "%.55s-tfminiopolicy" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
                 {{ setResourceNameAnnotation $tfMinioPolicy }}
 
@@ -584,9 +633,7 @@ spec:
             metadata:
               name: {{ printf "%.55s-tfminio" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $tfMinio) }}'
                 crossplane.io/external-name: {{ printf "%.55s-tfminio" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
                 {{ setResourceNameAnnotation $tfMinio }}
 
@@ -647,9 +694,7 @@ spec:
             kind: Workspace
             metadata:
               annotations:
-                #
-                # TODO: Actually make this check status and shit
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" $tfMinioCreds) }}'
                 debug.mylogin.space/testing: '{{ $hasPrev }}'
                 {{ setResourceNameAnnotation $tfMinioCreds }}
 
@@ -830,7 +875,7 @@ spec:
               name: {{ printf "%.43s-gb-%s" $.observed.composite.resource.metadata.name $bucketHash | lower | replace "_" "-" }}
               namespace: {{ $.observed.composite.resource.spec.claimRef.namespace }}
               annotations:
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" (printf "garage-bucket-%s" $bucketHash)) }}'
                 {{ setResourceNameAnnotation (printf "garage-bucket-%s" $bucketHash) }}
             spec:
               clusterRef:
@@ -850,7 +895,7 @@ spec:
               name: {{ printf "%.52s-garage-key" .observed.composite.resource.metadata.name | lower | replace "_" "-" }}
               namespace: {{ .observed.composite.resource.spec.claimRef.namespace }}
               annotations:
-                gotemplating.fn.crossplane.io/ready: 'True'
+                gotemplating.fn.crossplane.io/ready: '{{ template "observed-resource-ready" (dict "context" $ "name" "garage-key") }}'
                 {{ setResourceNameAnnotation "garage-key" }}
             spec:
               clusterRef:
@@ -885,6 +930,18 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - type: S3Ready
+                status: '{{ template "s3-resources-ready" (dict "context" $) }}'
+                reason: S3HealthEvaluated
+                message: >-
+                  MinIO or Garage resources are evaluated from their observed
+                  Crossplane Ready conditions.
+                target: CompositeAndClaim
 
             {{- if and .observed.composite.resource.spec.psql.enabled (ne $.observed.resources nil) }}
             {{- $tfUserCredsWorkspace := getComposedResource . $userCredsWorkspace }}
