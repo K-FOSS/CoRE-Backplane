@@ -98,12 +98,12 @@ application controller, repo-server, ApplicationSet controller, notifications
 controller, and API server at a 30-second interval. Alloy's clustered
 ServiceMonitor pipeline forwards these metrics to Mimir. The Grafana dashboard
 ConfigMap imports two dashboards into the cluster's `Ops/ArgoCD` folder: the
-Argo CD project's [v3.6.1 example dashboard](https://github.com/argoproj/argo-cd/blob/v3.6.1/examples/dashboard.json),
+Argo CD project's [v3.6.3 example dashboard](https://github.com/argoproj/argo-cd/blob/v3.6.3/examples/dashboard.json),
 matching the deployed Argo CD chart's application version, and the pinned
 [Argo CD / Application / Overview dashboard](https://grafana.com/grafana/dashboards/19974-argocd-application-overview/)
 (Grafana revision 1). The syncer nests this path under the cluster folder, for
 example `core-home1-talos-prod/Ops/ArgoCD`. Argo CD's [metrics
-documentation](https://argo-cd.readthedocs.io/en/v3.6.1/operator-manual/metrics/)
+documentation](https://argo-cd.readthedocs.io/en/v3.6.3/operator-manual/metrics/)
 describes the component endpoints and available metric families.
 
 Dex and OpenShift integration are disabled. Argo CD's local admin account is
@@ -183,8 +183,10 @@ changes the generated provider or RBAC policy.
 
 ### Operationally significant upstream values
 
-- `argo-cd.configs.cm` controls the public URL, OIDC configuration, resource
-  tracking, ignored differences, ignored update fields, and exclusions.
+- `argo-cd.configs.cm` controls the public URL, OIDC configuration, and
+  resource tracking. The stack keeps only its PushSecret health mapping; Argo
+  CD's upstream chart owns the default diff/update-ignore and exclusion
+  behavior.
 - `argo-cd.configs.rbac.policy.csv` grants Argo CD roles to Authentik groups.
   The defaults grant `role:admin` to both Developers and Server Admins.
 - `argo-cd.configs.params` controls controller/repo-server concurrency,
@@ -201,15 +203,12 @@ changes the generated provider or RBAC policy.
 - `argo-cd.externalRedis` is injected by the ApplicationSet and refers to the
   externally synchronized password Secret.
 
-Resource customizations suppress known controller-written or status-only
-differences. Every new ignore rule expands the set of drift Argo CD will not
-report; review those changes as policy changes, not cosmetic tuning.
-ClusterRole rules are ignored when controllers manage them dynamically, except
-for CDI's `cdi-operator-cluster` role. CDI [v1.66.1](https://github.com/kubevirt/containerized-data-importer/releases/tag/v1.66.1)
-adds operator permissions required to manage its metrics and pprof RBAC; the
-exception lets Argo CD detect and apply those upgrade permissions. See the
-[CDI operator documentation](https://github.com/kubevirt/containerized-data-importer/tree/main/doc)
-and [Argo CD diff customization documentation](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/).
+The stack does not add local diff-ignore or resource-exclusion rules. This
+keeps controller-written drift visible and lets the pinned
+[Argo CD Helm chart](https://github.com/argoproj/argo-helm/tree/argo-cd-10.20.0/charts/argo-cd)
+carry its maintained defaults. The local PushSecret health mapping remains
+because it exposes the External Secrets Operator `Ready` condition to sync
+waves.
 
 ## Networking
 
@@ -268,9 +267,9 @@ different node names.
 
 ## Rendering and validation
 
-The current dependency pin is `argo-cd` chart `10.18.0`, which deploys Argo CD
-`v3.6.1`. Review the upstream [Argo CD 3.6.1 release notes](https://github.com/argoproj/argo-cd/releases/tag/v3.6.1)
-and [argo-cd 10.18.0 chart release](https://github.com/argoproj/argo-helm/releases/tag/argo-cd-10.18.0).
+The current dependency pin is `argo-cd` chart `10.20.0`, which deploys Argo CD
+`v3.6.3`. Review the upstream [Argo CD 3.6.3 release notes](https://github.com/argoproj/argo-cd/releases/tag/v3.6.3)
+and [argo-cd 10.20.0 chart release](https://github.com/argoproj/argo-helm/releases/tag/argo-cd-10.20.0).
 From the previous deployed `v3.3.6`, review the upstream
 [v3.3 to v3.4 upgrade notes](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/upgrading/3.3-3.4/)
 and [v3.4 to v3.5 upgrade notes](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/upgrading/3.4-3.5/).
@@ -305,7 +304,7 @@ plugin. At minimum, inspect:
   GRPCRoute, the disabled streaming timeouts, and the absence of an h2c
   `appProtocol` on the `argocd-server` HTTP port;
 - OIDC issuer, callback URL, Workspace status, and `argocd-secret` keys;
-- RBAC policy, AppProject scope, resource exclusions, and ignore rules; and
+- RBAC policy, AppProject scope, and the retained PushSecret health mapping; and
 - CRDs/API versions required by every rendered custom resource.
 
 After reconciliation:

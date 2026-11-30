@@ -140,28 +140,6 @@ argo-cd:
       timeout.reconciliation: '30m'
       timeout.reconciliation.jitter: '5m'
 
-      resource.ignoreResourceUpdatesEnabled: true
-
-      #
-      # Things to Ignore
-      # Thanks to https://github.com/zacheryph/k8s-gitops/blob/bfe0e0cb432858aceb7aa85cda49a7954429a2c1/bootstrap/argocd/values.yaml#L91
-      # And https://github.com/ocf/kubernetes/blob/fcc5c83d1dcf7109662fa9dd7ef027b2be29dfa9/apps/argocd.py#L64
-      # For some examples and inspiration
-      #
-      resource.customizations.ignoreDifferences.apiextensions.k8s.io_CustomResourceDefinition: | # yaml
-        jqPathExpressions:
-        - '.spec.conversion.webhook.clientConfig.caBundle'
-
-      # ignore external-secrets modifying spec
-      resource.customizations.ignoreDifferences.external-secrets.io_ExternalSecret: | #yaml
-        jqPathExpressions:
-        - '.spec.data[]?.remoteRef.conversionStrategy'
-        - '.spec.data[]?.remoteRef.decodingStrategy'
-        - '.spec.data[]?.remoteRef.metadataPolicy'
-        - '.spec.dataFrom[]?.extract.conversionStrategy'
-        - '.spec.dataFrom[]?.extract.decodingStrategy'
-        - '.spec.dataFrom[]?.extract.metadataPolicy'
-
       # External Secrets PushSecrets expose readiness through a Ready
       # condition; without this mapping Argo CD cannot advance sync waves.
       resource.customizations.health.external-secrets.io_PushSecret: |
@@ -182,102 +160,6 @@ argo-cd:
         end
         return hs
 
-      # ignore kind/version injection in stateful set volume claims
-      resource.customizations.ignoreDifferences.apps_StatefulSet: | #yaml
-        jqPathExpressions:
-        - '.spec.volumeClaimTemplates[]?.apiVersion'
-        - '.spec.volumeClaimTemplates[]?.kind'
-
-      # Some operators dynamically manage ClusterRole rules. Keep CDI's
-      # operator role observable so version upgrades can add required grants.
-      resource.customizations.ignoreDifferences.rbac.authorization.k8s.io_ClusterRole: | #yaml
-        jqPathExpressions:
-        - 'select(.metadata.name != "cdi-operator-cluster") | .rules'
-
-      # Configuration to customize resource behavior (optional) can be configured via splitted sub keys.
-      # Keys are in the form: resource.customizations.ignoreDifferences.<group_kind>, resource.customizations.health.<group_kind>
-      # resource.customizations.actions.<group_kind>, resource.customizations.knownTypeFields.<group-kind>
-      # resource.customizations.ignoreResourceUpdates.<group-kind>
-      resource.customizations.ignoreDifferences.admissionregistration.k8s.io_MutatingWebhookConfiguration: | #yaml
-        jqPathExpressions:
-        - '.webhooks[]?.clientConfig.caBundle'
-
-      resource.customizations.ignoreDifferences.admissionregistration.k8s.io_ValidatingWebhookConfiguration: | #yaml
-        jqPathExpressions:
-        - '.webhooks[]?.clientConfig.caBundle'
-        - '.webhooks[]?.failurePolicy'
-
-      resource.customizations.ignoreDifferences.batch_jobs: | #yaml
-        jqPathExpressions:
-          - .spec.podReplacementPolicy
-
-      # Configuration to define customizations ignoring differences during watched resource updates to skip application reconciles.
-      resource.customizations.ignoreResourceUpdates.all: | #yaml
-        jsonPointers:
-        - /metadata/resourceVersion
-        - /status
-
-      resource.compareoptions: |
-        ignoreDifferencesOnResourceUpdates: true
-
-      # Configuration to define customizations ignoring differences during watched resource updates can be configured via splitted sub key.
-      resource.customizations.ignoreResourceUpdates.argoproj.io_Application: | #yaml
-        jsonPointers:
-        - /status
-
-      resource.customizations.ignoreResourceUpdates.external-secrets.io_ExternalSecret: | #yaml
-        jsonPointers:
-        - /status/refreshTime
-
-      resource.customizations.ignoreResourceUpdates.velero.io_BackupStorageLocation: | #yaml
-        jsonPointers:
-          - /status/lastSyncedTime
-          - /status/lastValidationTime
-
-      # jsonPointers and jqPathExpressions can be specified.
-      resource.customizations.ignoreResourceUpdates.autoscaling_HorizontalPodAutoscaler: | #yaml
-        jqPathExpressions:
-        - '.metadata.annotations."autoscaling.alpha.kubernetes.io/behavior"'
-        - '.metadata.annotations."autoscaling.alpha.kubernetes.io/conditions"'
-        - '.metadata.annotations."autoscaling.alpha.kubernetes.io/metrics"'
-        - '.metadata.annotations."autoscaling.alpha.kubernetes.io/current-metrics"'
-        jsonPointers:
-        - /metadata/annotations/autoscaling.alpha.kubernetes.io~1behavior
-        - /metadata/annotations/autoscaling.alpha.kubernetes.io~1conditions
-        - /metadata/annotations/autoscaling.alpha.kubernetes.io~1metrics
-        - /metadata/annotations/autoscaling.alpha.kubernetes.io~1current-metrics
-
-      resource.exclusions: | #yaml
-        - apiGroups:
-            - "*"
-          kinds:
-            - ProviderConfigUsage    
-          clusters:
-            - "*"
-
-        - apiGroups:
-            - autoscaling.k8s.io
-          kinds:
-            - VerticalPodAutoscaler
-            - VerticalPodAutoscalerCheckpoint
-          clusters:
-            - "*"
-
-        - apiGroups:
-            - velero.io
-          kinds:
-            - PodVolumeBackup
-            - Backup
-          clusters:
-            - "*"
-
-        - apiGroups:
-            - pxc.percona.com
-          kinds:
-            - PerconaXtraDBClusterBackup
-          clusters:
-            - "*"
-
     # Argo CD configuration parameters
     ## Ref: https://github.com/argoproj/argo-cd/blob/master/docs/operator-manual/argocd-cmd-params-cm.yaml
     params:
@@ -290,12 +172,6 @@ argo-cd:
       otlp.address: ''
 
       ## Controller Properties
-      # -- Number of application status processors
-      controller.status.processors: 40
-
-      # -- Number of application operation processors
-      controller.operation.processors: 20
-
       # -- Specifies timeout between application self heal attempts
       controller.self.heal.timeout.seconds: 300
 
@@ -327,13 +203,9 @@ argo-cd:
       # -- Enable GZIP compression
       server.enable.gzip: false
 
-      repo.server: 'argocd-repo-server.argocd.svc.cluster.local:8081'
-
       #
       # Repo Server
       #
-      reposerver.parallelism.limit: '4'
-
       reposerver.plugin.use.manifest.generate.paths: 'true'
 
       reposerver.repo.cache.expiration: '48h30m0s'
@@ -345,21 +217,10 @@ argo-cd:
       applicationsetcontroller.policy: sync
       # -- Enables use of the Progressive Syncs capability
       applicationsetcontroller.enable.progressive.syncs: false
-      # -- A list of glob patterns specifying where to look for ApplicationSet resources. (e.g. `"argocd,argocd-appsets-*"`)
-      # @default -- `""` (default is only the ns where the controller is installed)
-      ## For more information: https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Appset-Any-Namespace/
-      applicationsetcontroller.namespaces: "*"
-
       applicationsetcontroller.enable.scm.providers: false
 
       # Remote Git generation and cluster API calls can cross regions.
       applicationsetcontroller.repo.server.timeout.seconds: '300'
-
-      # -- Enables [Applications in any namespace]
-      ## List of additional namespaces where applications may be created in and reconciled from.
-      ## The namespace where Argo CD is installed to will always be allowed.
-      ## Set comma-separated list. (e.g. app-team-one, app-team-two)
-      application.namespaces: "*"
 
       # -- JQ Path expression timeout
       ## By default, the evaluation of a JQPathExpression is limited to one second.
