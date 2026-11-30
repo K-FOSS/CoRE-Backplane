@@ -4,10 +4,10 @@ kind: Kustomization
 resources:
   # renovate: datasource=github-releases depName=k8snetworkplumbingwg/multus-cni
   - https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/refs/tags/v4.3.1/deployments/multus-daemonset-thick.yml
-  # renovate: datasource=git-refs depName=k8snetworkplumbingwg/multus-dynamic-networks-controller
-  - https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-dynamic-networks-controller/refs/heads/main/manifests/dynamic-networks-controller.yaml
-  # renovate: datasource=git-refs depName=k8snetworkplumbingwg/sriov-cni
-  - https://raw.githubusercontent.com/k8snetworkplumbingwg/sriov-cni/refs/heads/master/images/sriov-cni-daemonset.yaml
+  # renovate: datasource=github-releases depName=k8snetworkplumbingwg/multus-dynamic-networks-controller
+  - https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-dynamic-networks-controller/refs/tags/v0.3.9/manifests/dynamic-networks-controller.yaml
+  # renovate: datasource=github-releases depName=k8snetworkplumbingwg/sriov-cni
+  - https://raw.githubusercontent.com/k8snetworkplumbingwg/sriov-cni/refs/tags/v2.10.0/images/sriov-cni-daemonset.yaml
   # renovate: datasource=github-releases depName=k8snetworkplumbingwg/sriov-network-device-plugin
   - https://raw.githubusercontent.com/k8snetworkplumbingwg/sriov-network-device-plugin/refs/tags/v3.11.0/deployments/sriovdp-daemonset.yaml
 
@@ -51,6 +51,24 @@ patches:
       group: apps
       version: v1
       kind: DaemonSet
+      name: dynamic-networks-controller-ds
+      namespace: kube-system
+    patch: |
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: dynamic-networks-controller-ds
+      spec:
+        template:
+          spec:
+            containers:
+              - name: dynamic-networks-controller
+                image: 'ghcr.io/k8snetworkplumbingwg/multus-dynamic-networks-controller:v0.3.9@sha256:fa4b6ce3b060050b0db41daeabeb5ff6528375e7b679baa9954f767301f532b9'
+
+  - target:
+      group: apps
+      version: v1
+      kind: DaemonSet
       name: kube-sriov-device-plugin
       namespace: kube-system
     patch: |
@@ -84,6 +102,7 @@ patches:
           spec:
             containers:
               - name: kube-sriov-cni
+                image: 'ghcr.io/k8snetworkplumbingwg/sriov-cni:v2.10.0@sha256:0f225c399f080445c70ff6ca5c8439c607f515688a24c7a65b733cf758e76376'
                 resources:
                   requests:
                     cpu: 16m
