@@ -41,16 +41,16 @@ sessions, DNS publication, gateways, load balancers, or SR-IOV allocations work.
 | --- | --- |
 | [Cilium](https://docs.cilium.io/en/stable/) | Helm dependency providing the primary CNI, cluster mesh, BGP control plane, Hubble node agents, and local `CiliumEgressGatewayPolicy`. See [BGP resources](https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane-configuration/), [Hubble](https://docs.cilium.io/en/stable/observability/), and [egress gateway](https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/). |
 | [Multus CNI](https://github.com/k8snetworkplumbingwg/multus-cni/blob/v4.3.1/docs/thick-plugin.md) | The [v4.3.1 release manifest](https://github.com/k8snetworkplumbingwg/multus-cni/blob/v4.3.1/deployments/multus-daemonset-thick.yml) installs thick Multus and the NetworkAttachmentDefinition CRD. The ApplicationSet pins both DaemonSet Multus images to the same [v4.3.1-thick package digest](https://github.com/k8snetworkplumbingwg/multus-cni/pkgs/container/multus-cni) and patches resources and the host network-namespace path. The fixed manifest release and shared multi-architecture image digest apply to DC1 and Home1; changing either requires a coordinated update. |
-| [CNI DHCP IPAM](https://www.cni.dev/plugins/current/ipam/dhcp/) | Installed conditionally into Multus' host CNI binary directory and served by a DHCP daemon sidecar when KubeVIP is enabled. |
-| [Multus dynamic networks controller](https://github.com/k8snetworkplumbingwg/multus-dynamic-networks-controller) | Remote Kustomize resource installing the per-node dynamic attachment controller. |
+| [CNI DHCP IPAM](https://www.cni.dev/plugins/current/ipam/dhcp/) | Installed conditionally into Multus' host CNI binary directory and served by a DHCP daemon sidecar when KubeVIP is enabled. Both containers use the [Rancher hardened CNI plugins v1.10.0-build20261120 release](https://github.com/rancher/image-build-cni-plugins/releases/tag/v1.10.0-build20261120) pinned by multi-architecture digest in the ApplicationSet. |
+| [Multus dynamic networks controller](https://github.com/k8snetworkplumbingwg/multus-dynamic-networks-controller/blob/v0.3.9/README.md) | The [v0.3.9 manifest](https://github.com/k8snetworkplumbingwg/multus-dynamic-networks-controller/blob/v0.3.9/manifests/dynamic-networks-controller.yaml) installs the per-node controller; the local patch pins its v0.3.9 multi-architecture image digest. |
 | [CNI bridge plugin](https://www.cni.dev/plugins/current/main/bridge/) | Creates the unaddressed node-side `kvip-cilium0` bridge and pod-side `handoff0` veth attachment used only for ingress redirection. |
-| [SR-IOV CNI](https://github.com/k8snetworkplumbingwg/sriov-cni) | Remote Kustomize resource installing the SR-IOV CNI binary on nodes. |
-| [SR-IOV network device plugin](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/blob/v3.11.0/README.md) | The [v3.11.0 release manifest](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/blob/v3.11.0/deployments/sriovdp-daemonset.yaml) is a remote Kustomize resource; the local patch pins its image to the v3.11.0 multi-architecture digest. Helm renders `sriovdp-config`, and the owning ApplicationSet supplies its resource pools through `sriovDevicePlugin.resourceList`. The local patch sets the `kube-sriovdp` CPU request to `16m`; the ApplicationSet also sets its memory request to `40Mi`. Limits retain upstream values. |
-| [SR-IOV Network Operator](https://github.com/k8snetworkplumbingwg/sriov-network-operator) | Optional Helm dependency. It is disabled in `values.yaml`; the standalone SR-IOV CNI and device plugin remain enabled independently. |
+| [SR-IOV CNI](https://github.com/k8snetworkplumbingwg/sriov-cni/blob/v2.10.0/README.md) | The [v2.10.0 manifest](https://github.com/k8snetworkplumbingwg/sriov-cni/blob/v2.10.0/images/sriov-cni-daemonset.yaml) installs the CNI binary on nodes; the local patch pins its v2.10.0 multi-architecture image digest. |
+| [SR-IOV network device plugin](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/blob/master/README.md) | The [upstream `master` manifest](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/blob/master/deployments/sriovdp-daemonset.yaml) is a remote Kustomize resource; the local patch pins its current `latest` image digest. Helm renders `sriovdp-config`, and the owning ApplicationSet supplies its resource pools through `sriovDevicePlugin.resourceList`. The local patch sets the `kube-sriovdp` CPU request to `16m`; the ApplicationSet also sets its memory request to `40Mi`. Limits retain upstream values. |
+| [SR-IOV Network Operator](https://github.com/k8snetworkplumbingwg/sriov-network-operator/blob/v1.6.0/deployment/sriov-network-operator-chart/README.md) | Optional Helm dependency pinned to chart v1.6.0. It is disabled in `values.yaml`; the standalone SR-IOV CNI and device plugin remain enabled independently. |
 
 | [ExternalDNS](https://kubernetes-sigs.github.io/external-dns/latest/) with [Cloudflare](https://kubernetes-sigs.github.io/external-dns/latest/docs/tutorials/cloudflare/) | Enabled Helm dependency publishing public records selected by `wan-mode=public`. Credentials come from the referenced Kubernetes Secret and must not be committed here. |
 | [PureLB](https://purelb.gitlab.io/purelb/) | Enabled Helm dependency using the Cilium announcer and `purelb.io/purelb` load-balancer class. |
-| [KubeVIP](https://kube-vip.io/docs/usage/kubernetes-services/) and [kube-vip-cloud-provider](https://kube-vip.io/docs/usage/cloud-provider/) | Optional LoadBalancer implementation using ARP on a Multus secondary network. Separate load-balancer class `kube-vip.io/kube-vip-class`; disabled by default. See the [KubeVIP source and releases](https://github.com/kube-vip/kube-vip) and [cloud-provider source](https://github.com/kube-vip/kube-vip-cloud-provider). |
+| [KubeVIP](https://kube-vip.io/docs/usage/kubernetes-services/) and [kube-vip-cloud-provider](https://kube-vip.io/docs/usage/cloud-provider/) | Optional KubeVIP v1.2.4 LoadBalancer implementation using ARP on a Multus secondary network; the image is pinned to its multi-architecture digest. Separate load-balancer class `kube-vip.io/kube-vip-class`; disabled by default. See the [KubeVIP v1.2.4 release](https://github.com/kube-vip/kube-vip/releases/tag/v1.2.4) and [cloud-provider source](https://github.com/kube-vip/kube-vip-cloud-provider). |
 | [netshoot](https://github.com/nicolaka/netshoot) | Optional `netshoot` diagnostic sidecar in the KubeVIP DaemonSet. It shares the pod network namespace and is enabled for Home1; its image is pinned to `ghcr.io/nicolaka/netshoot:v0.16`. |
 | [Envoy Gateway](https://gateway.envoyproxy.io/docs/) | Enabled OCI Helm dependencies with two replicas, controller and proxy Prometheus monitoring, the pinned [Gateway Add-ons chart](https://github.com/envoyproxy/gateway/tree/v1.10.0/charts/gateway-addons-helm), Envoy dashboards, and Backend and EnvoyPatchPolicy extension APIs. Follow its [Helm installation and upgrade guidance](https://gateway.envoyproxy.io/docs/install/install-helm/) and [Grafana integration guidance](https://gateway.envoyproxy.io/latest/tasks/observability/grafana-integration/). |
 | [FRR-K8s](https://github.com/metallb/frr-k8s) | Enabled Helm dependency. The ApplicationSet replaces its startup daemon configuration and permits incoming BGP connections. |
@@ -61,13 +61,13 @@ while replacing device-plugin allocation with ResourceClaims. See the
 including the separate KubeVirt VM passthrough path. No SR-IOV DRA driver is
 installed by this stack yet.
 
-The remote Multus dynamic controller and SR-IOV CNI resources track moving
-branches. Some referenced images also use mutable tags.
-These are existing supply-chain risks: inspect fetched manifests and image
-references on every change, and pin both before treating a render as reproducible.
-The pinned SR-IOV device-plugin v3.11.0 release manifest runs its container
-privileged; the later moving `master` manifest uses an unprivileged security
-context. Review that security difference when upgrading the release pin.
+The Multus, dynamic networks controller, and SR-IOV CNI manifests use fixed
+release tags, while the device-plugin manifest tracks `master`; all deployed
+images use tags with digests. Review both the manifest and image when updating
+either source.
+The SR-IOV device-plugin `master` manifest uses an unprivileged security
+context and a moving source reference; its image is nevertheless pinned by
+digest. Review the fetched manifest and digest when updating the source.
 
 ## Values and generated resources
 
@@ -271,6 +271,13 @@ decisions. The pass runs every 30 seconds, so ownership changes or drift can
 take up to the next pass to repair.
 It does not inspect or modify ARP, NDP, IPv6, DHCP, UPnP,
 source addresses, or Service backends.
+
+This reconciler remains required with KubeVIP v1.2.4 and the current v1.3
+development line: KubeVIP owns the VIP and ARP advertisement on `wan0`, while
+the script connects that interface to Cilium's DSR path through `handoff0`.
+The KubeVIP upgrade does not replace this datapath integration or change the
+script's `ip`/`tc` contract. Revalidate the script if the deployment stops
+using the secondary WAN attachment or Cilium DSR.
 
 The checked-in Cilium values select `loadBalancer.mode: dsr`,
 `loadBalancer.dsrDispatch: geneve`, and `kubeProxyReplacement: 'true'`.
