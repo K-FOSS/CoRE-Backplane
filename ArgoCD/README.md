@@ -32,6 +32,13 @@ server-side apply, and preserves resources when generated Applications are
 deleted. Its merged values are authoritative; [`values.yaml`](values.yaml)
 contains common defaults rather than the complete production configuration.
 
+The ApplicationSet controller keeps the fleet-wide `sync` policy and enables
+per-ApplicationSet policy overrides in [`values.yaml`](values.yaml). This lets
+the [User ApplicationSet](../Apps/Infra/Crossplane/User.yaml) use
+`create-update` to retain generated Applications when its generator changes.
+The [Argo CD ApplicationSet controls](https://argo-cd.readthedocs.io/en/latest/operator-manual/applicationset/Controlling-Resource-Modification/)
+explain why the override is needed when a global policy is configured.
+
 ## Render pipeline
 
 Lovely processes both Helm and Kustomize inputs:
