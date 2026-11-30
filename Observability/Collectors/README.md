@@ -16,6 +16,43 @@ and [Prometheus Operator CRDs](https://github.com/prometheus-community/helm-char
 All dependency versions are pinned in `Chart.yaml`; generated dependency
 archives remain ignored and must not be force-added.
 
+## Network policy
+
+Each `Alloy` custom resource enables the pinned Alloy chart's native
+[`networkPolicy` values](https://github.com/grafana/alloy/blob/v1.21.2/operations/helm/charts/alloy/values.yaml),
+so the Alloy Operator owns the policy with the workload. Alloy's HTTP
+metrics/UI and clustering ports (`12345` and the host agent's `12346`) accept
+traffic only from pods in `core-prod`. The central gateway accepts Prometheus
+remote-write, OTLP/HTTP, and legacy Jaeger protocols only from that namespace.
+Its OTLP/gRPC port `4317` remains reachable without a source selector because
+`alloy-host` uses host networking and cross-node traffic is not consistently
+represented as a namespaced pod by NetworkPolicy implementations; the receiver
+remains exposed only by a ClusterIP Service. The dedicated
+`alloy-otlp` tier remains the cluster ingress boundary: OTLP/gRPC, OTLP/HTTP,
+infrastructure OTLP/HTTP, and Zipkin are allowed from all Kubernetes
+namespaces so existing CoreDNS, Grafana, Mimir, and application producers do
+not lose telemetry.
+
+Receiver ports come from each Alloy role's `alloy.extraPorts` and HTTP
+administration from `alloy.listenPort` (default `12345`); the gateway's
+host-network exception follows its `otel-grpc` target port. The pinned Vector
+chart does not provide NetworkPolicy values, so
+[`NetworkPolicy.yaml`](templates/NetworkPolicy.yaml) supplies its ingress
+isolation whenever Vector is enabled. Its syslog and Talos UDP
+target ports come from `vector.syslogService.ports` and
+ports open only when `vector.syslogService.enabled` also creates the external
+Service; otherwise no workload ingress is admitted. Kubelet probes originate
+from the node and remain permitted by Kubernetes NetworkPolicy semantics.
+
+These policies intentionally select only `Ingress`. The central gateway must
+write to the site-selected Loki, Mimir, and Tempo Services; node agents must
+reach the gateway, Kubernetes API, and local kubelet; and `alloy-services`
+scrapes endpoints selected dynamically by ServiceMonitor, Probe, and
+ScrapeConfig resources. A static egress allowlist would silently break those
+contracts. Before adding egress isolation, inventory the rendered discovery
+targets on every site and provide an explicit API-server, DNS, backend, and
+dynamic-scrape policy design.
+
 All Alloy custom resources pin the `grafana/alloy` image to `v1.22.0` through
 the Operator's Helm-compatible `spec.image.tag` field. The
 [Alloy 1.22.0 release notes](https://github.com/grafana/alloy/releases/tag/v1.22.0)

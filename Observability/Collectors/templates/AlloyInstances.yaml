@@ -46,6 +46,62 @@ spec:
   extraPorts:
 {{ toYaml . | indent 4 }}
 {{- end }}
+{{- if $.Values.networkPolicy.enabled }}
+{{- $adminPort := int (default 12345 $instance.values.alloy.listenPort) }}
+{{- $gatewayGrpcPort := 4317 }}
+{{- if eq $instance.name "alloy" }}
+{{- range $port := $instance.values.alloy.extraPorts }}
+{{- if eq $port.name "otel-grpc" }}{{- $gatewayGrpcPort = int $port.targetPort }}{{- end }}
+{{- end }}
+{{- end }}
+  networkPolicy:
+    enabled: true
+    policyTypes:
+      - Ingress
+    ingress:
+{{- if eq $instance.name "alloy" }}
+      # alloy-host uses host networking. Cross-node traffic from that agent is
+      # not consistently represented as a namespaced pod by NetworkPolicy
+      # implementations, so keep the internal OTLP/gRPC receiver reachable.
+      - ports:
+          - port: {{ $gatewayGrpcPort }}
+            protocol: TCP
+      - from:
+          - podSelector: {}
+        ports:
+          - port: {{ $adminPort }}
+            protocol: TCP
+{{- range $port := $instance.values.alloy.extraPorts }}
+{{- if ne (int $port.targetPort) $gatewayGrpcPort }}
+          - port: {{ $port.targetPort }}
+            protocol: {{ default "TCP" $port.protocol }}
+{{- end }}
+{{- end }}
+{{- else if eq $instance.name "alloy-otlp" }}
+      - from:
+{{- if $.Values.networkPolicy.externalOtlpIngress }}
+          - namespaceSelector: {}
+{{- else }}
+          - podSelector: {}
+{{- end }}
+        ports:
+{{- range $port := $instance.values.alloy.extraPorts }}
+          - port: {{ $port.targetPort }}
+            protocol: {{ default "TCP" $port.protocol }}
+{{- end }}
+      - from:
+          - podSelector: {}
+        ports:
+          - port: {{ $adminPort }}
+            protocol: TCP
+{{- else }}
+      - from:
+          - podSelector: {}
+        ports:
+          - port: {{ $adminPort }}
+            protocol: TCP
+{{- end }}
+{{- end }}
 {{- with $instance.values.rbac }}
   rbac:
 {{ toYaml . | indent 4 }}

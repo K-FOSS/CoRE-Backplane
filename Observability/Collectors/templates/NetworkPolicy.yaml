@@ -1,0 +1,25 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- if .Values.vector.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: '{{ .Release.Name }}-vector'
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: 'vector'
+      app.kubernetes.io/instance: '{{ .Release.Name }}'
+  policyTypes:
+    - Ingress
+{{- if .Values.vector.syslogService.enabled }}
+  ingress:
+    - ports:
+{{- range $port := .Values.vector.syslogService.ports }}
+        - port: {{ $port.targetPort }}
+          protocol: {{ default "TCP" $port.protocol }}
+{{- end }}
+{{- else }}
+  ingress: []
+{{- end }}
+{{- end }}
+{{- end }}
