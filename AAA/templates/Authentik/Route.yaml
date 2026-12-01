@@ -23,7 +23,35 @@ spec:
     - {{ . | quote }}
     {{- end }}
   rules:
-    - backendRefs:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /outpost.goauthentik.io
+
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: {{ ternary "aaa-core-authentik" (printf "%s-authentik-server" .Release.Name) .Values.authentik.clusterMesh.enabled | squote }}
+          port: 80
+          weight: 1
+
+        {{- range $index, $peer := .Values.peers }}
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: aaa-server-{{ $peer.cluster }}
+          weight: 1
+        {{- end }}
+
+      timeouts:
+        backendRequest: 30s
+        request: 45s
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+      backendRefs:
         - group: ''
           kind: Service
           name: {{ ternary "aaa-core-authentik" (printf "%s-authentik-server" .Release.Name) .Values.authentik.clusterMesh.enabled | squote }}
@@ -45,10 +73,5 @@ spec:
           - 404
       
       timeouts:
-        backendRequest: 0s
-        request: 0s
-
-      matches:
-        - path:
-            type: PathPrefix
-            value: /
+        backendRequest: 60s
+        request: 75s

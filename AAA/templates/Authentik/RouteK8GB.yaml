@@ -26,7 +26,28 @@ spec:
   hostnames:
     - {{ printf "%s.%s" (first (splitList "." (first .Values.route.hostnames))) .Values.k8gb.domain | quote }}
   rules:
-    - backendRefs:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /outpost.goauthentik.io
+
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: {{ .Release.Name }}-authentik-server
+          port: 80
+          weight: 1
+
+      timeouts:
+        backendRequest: 30s
+        request: 45s
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+      backendRefs:
         - group: ''
           kind: Service
           name: {{ .Release.Name }}-authentik-server
@@ -41,13 +62,8 @@ spec:
           - 404
 
       timeouts:
-        backendRequest: 0s
-        request: 0s
-
-      matches:
-        - path:
-            type: PathPrefix
-            value: /
+        backendRequest: 60s
+        request: 75s
 ---
 apiVersion: k8gb.io/v1beta1
 kind: Gslb
