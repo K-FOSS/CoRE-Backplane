@@ -128,6 +128,7 @@ spec:
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
+                tenantDomain: '{{ trimPrefix "core." (index .metadata.labels "mylogin.space/tenant") }}'
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
                 zone: '{{ index .metadata.labels "topology.kubernetes.io/zone" }}'
                 datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
@@ -203,11 +204,15 @@ spec:
 
                 psql:
                   controllerID: 'psql.{{ .values.tenant }}/{{ .values.environment }}'
+                  ldapSidecar:
+                    authentikHost: 'https://idp.{{ .values.tenantDomain }}'
                   hub: {{ .values.hub }}
                   standby: {{ not .values.hub }}
                   replicas: '{{ .values.replicas }}'
                   storageClass: '{{ .values.psqlStorageClass }}'
                   localVolumeSize: '{{ .values.localPsqlVolumeSize }}'
+                  shutdownDelaySeconds: 30
+                  shutdownDelayImage: 'docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4'
                   standbyHost: 'psql-int.{{ $hub.name }}.{{ $hub.values.datacenter }}.{{ $hub.values.region }}.mylogin.space'
                   resources:
                     {{- toYaml .values.globalPsqlResources | nindent 20 }}
