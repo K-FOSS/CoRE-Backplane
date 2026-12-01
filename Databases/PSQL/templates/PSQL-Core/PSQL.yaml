@@ -25,6 +25,23 @@ spec:
 
   enableConnectionPooler: false
 
+  initContainers:
+    - name: shutdown-delay
+      image: '{{ .Values.psql.shutdownDelayImage }}'
+      command:
+        - /bin/sh
+        - -c
+      args:
+        - 'while :; do sleep 3600; done'
+      restartPolicy: Always
+      lifecycle:
+        preStop:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - 'sleep {{ .Values.psql.shutdownDelaySeconds }}'
+
   {{- if $exporter.enabled }}
   sidecars:
     - name: postgres-exporter
