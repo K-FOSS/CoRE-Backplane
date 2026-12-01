@@ -48,6 +48,18 @@ spec:
         protocol_providers = [authentik_provider_ldap.psql.id]
       }
 
+      data "http" "outpost_token" {
+        depends_on = [authentik_outpost.psql]
+
+        url    = "https://idp.mylogin.space/api/v3/core/tokens/ak-outpost-${authentik_outpost.psql.id}-api/view_key/"
+        method = "GET"
+
+        request_headers = {
+          Accept        = "application/json"
+          Authorization = "Bearer ${file("${path.module}/authentik-credentials")}"
+        }
+      }
+
       output "application_id" {
         value = authentik_application.psql.uuid
       }
@@ -58,5 +70,19 @@ spec:
 
       output "outpost_id" {
         value = authentik_outpost.psql.id
+      }
+
+      output "outpost_token" {
+        value     = jsondecode(data.http.outpost_token.response_body).key
+        sensitive = true
+      }
+
+      terraform {
+        required_providers {
+          http = {
+            source  = "hashicorp/http"
+            version = "3.4.1"
+          }
+        }
       }
 {{- end }}
