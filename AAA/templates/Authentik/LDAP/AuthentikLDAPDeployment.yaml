@@ -50,6 +50,74 @@ spec:
       {{- end }}
 
       containers:
+        - name: authentik
+          image: ghcr.io/goauthentik/server:{{ include "authentik.defaultTag" $.Subcharts.authentik }}
+          args:
+            - server
+
+          ports:
+            - containerPort: 9000
+              name: authentik-http
+              protocol: TCP
+
+          readinessProbe:
+            httpGet:
+              path: /-/health/ready/
+              port: authentik-http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+
+          resources:
+            requests:
+              cpu: '250m'
+              memory: '512Mi'
+            limits:
+              cpu: '1'
+              memory: '1Gi'
+
+          env:
+            - name: AUTHENTIK_WEB__BASE_URL
+              value: 'https://idp.{{ .Values.domainName }}'
+            - name: AUTHENTIK_OUTPOSTS__DISCOVER
+              value: 'false'
+            - name: AUTHENTIK_ERROR_REPORTING__ENABLED
+              value: 'false'
+            - name: AUTHENTIK_LISTEN__HTTP
+              value: '0.0.0.0:9000'
+            - name: AUTHENTIK_LISTEN__HTTPS
+              value: ''
+            - name: AUTHENTIK_POSTGRESQL__HOST
+              value: 'psql-int.mylogin.space'
+            - name: AUTHENTIK_POSTGRESQL__DIRECT__HOST
+              value: 'psql-int.mylogin.space'
+            - name: AUTHENTIK_POSTGRESQL__DISABLE_SERVER_SIDE_CURSORS
+              value: 'false'
+            - name: AUTHENTIK_POSTGRESQL__CONN_MAX_AGE
+              value: '60'
+            - name: AUTHENTIK_POSTGRESQL__CONN_HEALTH_CHECKS
+              value: 'true'
+            - name: AUTHENTIK_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aaa-authentik-database
+                  key: SecretKey
+            - name: AUTHENTIK_POSTGRESQL__NAME
+              valueFrom:
+                secretKeyRef:
+                  name: aaa-authentik-database
+                  key: Database
+            - name: AUTHENTIK_POSTGRESQL__USER
+              valueFrom:
+                secretKeyRef:
+                  name: aaa-authentik-database
+                  key: Username
+            - name: AUTHENTIK_POSTGRESQL__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aaa-authentik-database
+                  key: Password
+
         - name: ldap
           image: ghcr.io/goauthentik/ldap:{{ include "authentik.defaultTag" $.Subcharts.authentik }}
 
@@ -100,7 +168,7 @@ spec:
 
           env:
             - name: AUTHENTIK_HOST
-              value: 'http://aaa-core-authentik.{{ .Release.Namespace }}.svc.{{ .Values.cluster.domain }}'
+              value: 'http://127.0.0.1:9000'
 
             - name: AUTHENTIK_TOKEN
               valueFrom:
