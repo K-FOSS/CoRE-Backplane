@@ -294,6 +294,13 @@ spec:
                         external-dns.kubernetes.io/hostname: 'aaa-server.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.mylogin.space'
                         # TODO(external-dns-011): Remove the legacy annotation after upgrading ExternalDNS.
                         external-dns.alpha.kubernetes.io/hostname: aaa-server.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.mylogin.space
+                        {{ if eq .values.clusterName "core-dc1-talos-prod" }}
+                        purelb.io/service-group: 'anycast'
+                        purelb.io/addresses: '10.1.1.77'
+                        {{ else if eq .values.clusterName "core-home1-talos-prod" }}
+                        purelb.io/service-group: 'core-anycast'
+                        purelb.io/addresses: '10.1.1.77'
+                        {{ end }}
                   global:
                     additionalLabels:
                       resolvemy.host/env: '{{ .values.environment }}'
@@ -356,6 +363,13 @@ spec:
                                           operator: NotIn
                                           values:
                                             - 'hpc3'
+                                  - weight: 100
+                                    preference:
+                                      matchExpressions:
+                                        - key: 'kubernetes.io/hostname'
+                                          operator: NotIn
+                                          values:
+                                            - 'laptop2'
                   - target:
                       group: apps
                       version: v1
@@ -386,7 +400,6 @@ spec:
                                         - key: 'kubernetes.io/hostname'
                                           operator: In
                                           values:
-                                            - 'laptop2'
                                             - 'hpc2'
                                   - weight: 1
                                     preference:
@@ -395,6 +408,13 @@ spec:
                                           operator: NotIn
                                           values:
                                             - 'hpc3'
+                                  - weight: 100
+                                    preference:
+                                      matchExpressions:
+                                        - key: 'kubernetes.io/hostname'
+                                          operator: NotIn
+                                          values:
+                                            - 'laptop2'
                               podAntiAffinity:
                                 preferredDuringSchedulingIgnoredDuringExecution:
                                   - weight: 100
