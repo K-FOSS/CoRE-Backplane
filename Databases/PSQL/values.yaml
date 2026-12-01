@@ -28,6 +28,11 @@ psql:
   # Requested data volume size for the site-local PostgreSQL cluster.
   localVolumeSize: '50Gi'
 
+  # Delay site-local PostgreSQL pod startup so the operator does not proceed
+  # until the pod has had a full settling interval.
+  startupDelaySeconds: 60
+  startupDelayImage: 'docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4'
+
   # Required when standby is enabled. The owning ApplicationSet derives this
   # from the single fleet entry configured with values.hub=true.
   standbyHost: ''
@@ -75,13 +80,14 @@ psql:
     image: 'ghcr.io/goauthentik/ldap:2026.8.7'
     authentikHost: 'http://aaa-core-authentik.core-prod.svc.cluster.local'
     tokenSecretName: 'ldap-credentials'
+    ldapPort: 3389
     resources:
       requests:
         cpu: '25m'
-        memory: '64Mi'
-      limits:
-        cpu: '250m'
         memory: '128Mi'
+      limits:
+        cpu: '512m'
+        memory: '512Mi'
 
   secretStore:
     - name: mainvault-core

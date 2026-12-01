@@ -62,7 +62,7 @@ spec:
       image: '{{ .Values.psql.ldapSidecar.image }}'
       ports:
         - name: ldap
-          containerPort: 3389
+          containerPort: {{ .Values.psql.ldapSidecar.ldapPort }}
           protocol: TCP
         - name: ldaps
           containerPort: 6636
@@ -131,8 +131,8 @@ spec:
       {{- if .Values.networking.forgejoPodCIDR }}
       - host forgejo-{{ .Values.cluster.name }} forgejo-{{ .Values.cluster.name }} {{ .Values.networking.forgejoPodCIDR }} md5
       {{- end }}
-      - host all          all        ::/0 ldap ldapserver={{ .Values.ldap.postgres.server }} ldapport={{ .Values.ldap.port }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}"
-      - host all          all        0.0.0.0/0 ldap ldapserver={{ .Values.ldap.postgres.server }} ldapport={{ .Values.ldap.port }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}"
+      - host all          all        ::/0 ldap ldapserver=localhost ldapport={{ .Values.psql.ldapSidecar.ldapPort }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}"
+      - host all          all        0.0.0.0/0 ldap ldapserver=localhost ldapport={{ .Values.psql.ldapSidecar.ldapPort }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}"
 
 
   tls:
