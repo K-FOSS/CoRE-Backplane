@@ -46,6 +46,9 @@ spec:
         name               = "{{ .Values.authentik.ldap.outpostName }}-{{ .Values.cluster.name }}"
         type               = "ldap"
         protocol_providers = [authentik_provider_ldap.psql.id]
+        config = jsonencode({
+          refresh_interval = "minutes=30"
+        })
       }
 
       data "http" "outpost_token" {

@@ -89,14 +89,14 @@ spec:
         {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
       env:
         - name: AUTHENTIK_HOST
-          value: '{{ .Values.psql.ldapSidecar.authentikHost }}'
+          value: '{{ .Values.tenant.authentikHost }}'
         - name: AUTHENTIK_TOKEN
           valueFrom:
             secretKeyRef:
               name: 'psql-{{ .Values.cluster.name }}-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost'
               key: outpost_token
         - name: AUTHENTIK_INSECURE
-          value: 'true'
+          value: 'false'
   {{- end }}
 
   {{- with .Values.psql.maintenanceWindows }}
