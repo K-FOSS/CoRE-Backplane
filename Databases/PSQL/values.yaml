@@ -245,6 +245,43 @@ pooler:
     digest: 'sha256:a83a29974388b826fb3497d04c5f82d56f7c85c6666fd25f5ac889163d1e15a1'
     pullPolicy: 'IfNotPresent'
 
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        policies:
+          - type: Percent
+            value: 25
+            periodSeconds: 60
+      scaleUp:
+        stabilizationWindowSeconds: 60
+        policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 60
+          - type: Pods
+            value: 2
+            periodSeconds: 60
+        selectPolicy: Max
+
+  # Keep reconnects on the same pooler briefly while allowing the Service to
+  # redistribute clients after the five-minute backend connection lifetime.
+  sessionAffinity: 'ClientIP'
+  sessionAffinityTimeoutSeconds: 360
+
+  resources:
+    requests:
+      cpu: '250m'
+      memory: '384Mi'
+    limits:
+      cpu: '4019m'
+      memory: '4Gi'
+
   # 64 children x 4 pools x 3 PGPool replicas allows up to 768 pooled
   # backend connections: 18.75% of PostgreSQL's 4096 connection capacity.
   numInitChildren: 64

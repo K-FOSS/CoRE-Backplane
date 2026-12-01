@@ -51,6 +51,13 @@ spec:
                               ldapServer: 'ldap-dc1.mylogin.space'
 
                               pooler:
+                                resources:
+                                  requests:
+                                    cpu: '250m'
+                                    memory: '384Mi'
+                                  limits:
+                                    cpu: '4019m'
+                                    memory: '4Gi'
                                 peers:
                                   - hostname: 'psql-int.core-dc1-talos-prod.dc1.yxl.mylogin.space'
                                     port: 5432
@@ -81,6 +88,13 @@ spec:
                               ldapServer: 'ldap-dc1-talos.mylogin.space'
 
                               pooler:
+                                resources:
+                                  requests:
+                                    cpu: '250m'
+                                    memory: '384Mi'
+                                  limits:
+                                    cpu: '4019m'
+                                    memory: '4Gi'
                                 peers:
                                   - hostname: 'psql-int.core-home1-talos-prod.home1.yvr.mylogin.space'
                                     port: 5432
@@ -111,6 +125,13 @@ spec:
                               ldapServer: 'ldap-home1.mylogin.space'
 
                               pooler:
+                                resources:
+                                  requests:
+                                    cpu: '150m'
+                                    memory: '384Mi'
+                                  limits:
+                                    cpu: '4019m'
+                                    memory: '4Gi'
                                 peers:
                                   - hostname: 'psql-int.core-dc1-talos-prod.dc1.yxl.mylogin.space'
                                     port: 5432
@@ -230,6 +251,8 @@ spec:
 
                 pooler:
                   avoidNodeName: '{{ if eq .values.region "yvr" }}hpc3{{ end }}'
+                  resources:
+                    {{- toYaml .values.pooler.resources | nindent 20 }}
                   {{ if eq .values.clusterName "core-dc1-talos-prod" }}
                   configRefreshInterval: '1m'
                   requirePgStatusForReadiness: true

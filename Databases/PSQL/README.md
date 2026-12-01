@@ -4,6 +4,11 @@ This chart deploys CoRE PostgreSQL clusters managed by the Zalando operator,
 plus PGPool, pgAdmin, services and credential automation. It is owned by
 `Apps/Storage/PSQL.yaml`.
 
+The [operator v2 upgrade runbook](../Operator/README.md#version-2-upgrade)
+requires these PostgreSQL manifests to set `password_encryption: md5` before
+the operator update. This preserves current operator-managed password behavior;
+changing to SCRAM-SHA-256 requires a separate client and PGPool review.
+
 ## Components
 
 - Patroni-based PostgreSQL cluster and per-instance services.
@@ -88,7 +93,13 @@ limits under `monitoring.postgresExporter.defaults.resources`. The shared
 `psql-main` (`PSQL-Core`) and site-local (`PSQL`) exporters can override those
 defaults independently through `monitoring.postgresExporter.psqlCore` and
 `monitoring.postgresExporter.siteLocal`; each profile supports `enabled`,
-`image`, `port`, `servicePort`, `resources`, and `collectors`. The
+`image`, `port`, `servicePort`, `resources`, `collectors`,
+`statementTimeoutMs`, and `scrapeTimeoutMs`. The defaults allow each SQL
+collector statement 18 seconds and the complete scrape 22 seconds; the
+ServiceMonitor allows 25 seconds for the response. These values configure
+[`pg_exporter` scrape safety](https://docs.rs/crate/pg_exporter/0.22.2/source/README.md#scrape-safety-timeouts-and-connection-budget);
+keep the statement deadline below the exporter deadline and the exporter
+deadline below the ServiceMonitor timeout. The
 metrics Services retain their existing 9187 Service port and target the sidecar
 on 9432 during this transition. This chart creates one internal ClusterIP
 metrics Service and one `ServiceMonitor` for `psql-main` and the site-local
@@ -146,12 +157,13 @@ rendering and target environment.
 
 PGPool discovers every local PostgreSQL pod through a headless per-pod Service
 and appends the site-specific remote peers supplied by the ApplicationSet. Its
-workload shape, image, resources and memory volumes are embedded in
-`templates/PGPool/PGPoolDeployment.yaml`; operational pool sizing, health
-checks and site-specific peers remain under `pooler` in `values.yaml`. The
-deployment pins the inspected custom PGPool image at the October 2026
-`sha256:62d5239f2c3bc53066327867968294142146d7a8bc548a51ac239bac9050ebdb`
-release by digest so its binaries and shell behavior remain reproducible. See
+workload shape, resources and memory volumes are embedded in
+`templates/PGPool/PGPoolDeployment.yaml`; the PGPool image repository, digest,
+and pull policy, along with operational pool sizing, health checks and
+site-specific peers, are configured under `pooler` in `values.yaml`. The
+deployment pins the inspected custom PGPool image by digest
+`sha256:a83a29974388b826fb3497d04c5f82d56f7c85c6666fd25f5ac889163d1e15a1`
+so its binaries and shell behavior remain reproducible. See
 the upstream
 [Pgpool-II backend settings](https://www.pgpool.net/docs/latest/en/html/runtime-config-backend-settings.html),
 [connection pooling settings](https://www.pgpool.net/docs/latest/en/html/runtime-config-connection-pooling.html),
@@ -182,6 +194,9 @@ disabled, strict error handling and a bounded connection timeout; the pod
 receives Service traffic only when the site-specific primary checks pass. This
 chart-owned script replaces the image's non-POSIX `grep | wc` check and is
 delivered through the existing externally rendered `pgpool-config` Secret.
+The pod carries Kubernetes' `kubectl.kubernetes.io/default-container` annotation
+set to `pgpool`, so multi-container log and exec commands select the pooler
+instead of the exporter or recovery sidecar by default.
 PGPool's Deployment explicitly opts in to the installed
 [Stakater Reloader](../../Operations/Configuration/README.md) for the named
 `pgpool-config` Secret using its
@@ -257,7 +272,11 @@ PGPool sends application logs exclusively to `stderr` and has its internal
 logging collector disabled, so it does not create or rotate log files in the
 container. Kubernetes exposes that stream to the cluster logging pipeline;
 node-level container-runtime buffering and the external logging system retain
-logs according to their own policies. See the upstream
+logs according to their own policies. Pgpool-II does not provide a native JSON
+log formatter: its supported destinations are `stderr` and `syslog`, and
+`log_line_prefix` only provides a `printf`-style text prefix. The existing
+`stderr` configuration is retained rather than setting an unsupported format.
+See the upstream
 [Pgpool-II logging destinations](https://www.pgpool.net/docs/latest/en/html/runtime-config-logging.html).
 
 The pooler rejects excess clients before all 64 children are occupied, uses a

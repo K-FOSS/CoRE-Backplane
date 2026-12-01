@@ -42,6 +42,24 @@ controllers:
       secret.reloader.stakater.com/reload: 'pgpool-config'
     type: deployment
     replicas: 3
+    horizontalPodAutoscaler:
+      minReplicas: {{ .Values.pooler.autoscaling.minReplicas }}
+      maxReplicas: {{ .Values.pooler.autoscaling.maxReplicas }}
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: {{ .Values.pooler.autoscaling.targetCPUUtilizationPercentage }}
+        - type: Resource
+          resource:
+            name: memory
+            target:
+              type: Utilization
+              averageUtilization: {{ .Values.pooler.autoscaling.targetMemoryUtilizationPercentage }}
+      behavior:
+        {{- toYaml .Values.pooler.autoscaling.behavior | nindent 8 }}
     revisionHistoryLimit: 3
     strategy: RollingUpdate
     rollingUpdate:
@@ -79,12 +97,7 @@ controllers:
           digest: '{{ .Values.pooler.image.digest }}'
           pullPolicy: '{{ .Values.pooler.image.pullPolicy }}'
         resources:
-          requests:
-            cpu: 128m
-            memory: 256Mi
-          limits:
-            cpu: 4019m
-            memory: 4G
+          {{- toYaml .Values.pooler.resources | nindent 10 }}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
