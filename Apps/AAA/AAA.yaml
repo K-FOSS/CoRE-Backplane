@@ -326,17 +326,6 @@ spec:
                 {{ if eq .values.region "yvr" }}
                 patches:
                   - target:
-                      version: v1
-                      kind: Service
-                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
-                    patch: |-
-                      apiVersion: v1
-                      kind: Service
-                      metadata:
-                        name: unused
-                      spec:
-                        trafficDistribution: PreferSameNode
-                  - target:
                       group: apps
                       version: v1
                       kind: Deployment
@@ -352,14 +341,6 @@ spec:
                             affinity:
                               nodeAffinity:
                                 preferredDuringSchedulingIgnoredDuringExecution:
-                                  - weight: 100
-                                    preference:
-                                      matchExpressions:
-                                        - key: 'kubernetes.io/hostname'
-                                          operator: In
-                                          values:
-                                            - 'laptop2'
-                                            - 'hpc2'
                                   - weight: 50
                                     preference:
                                       matchExpressions:
@@ -375,11 +356,6 @@ spec:
                                           operator: NotIn
                                           values:
                                             - 'hpc3'
-                            tolerations:
-                              - key: 'load'
-                                operator: Equal
-                                value: 'testing'
-                                effect: NoSchedule
                   - target:
                       group: apps
                       version: v1
