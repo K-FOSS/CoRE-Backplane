@@ -204,8 +204,6 @@ spec:
 
                 psql:
                   controllerID: 'psql.{{ .values.tenant }}/{{ .values.environment }}'
-                  ldapSidecar:
-                    authentikHost: 'https://idp.{{ .values.tenantDomain }}'
                   hub: {{ .values.hub }}
                   standby: {{ not .values.hub }}
                   replicas: '{{ .values.replicas }}'
@@ -225,6 +223,10 @@ spec:
                       value: 'testing'
                       effect: 'NoSchedule'
                   {{ end }}
+
+                tenant:
+                  domain: '{{ .values.tenantDomain }}'
+                  authentikHost: 'https://idp.{{ .values.tenantDomain }}'
 
                 pooler:
                   avoidNodeName: '{{ if eq .values.region "yvr" }}hpc3{{ end }}'
