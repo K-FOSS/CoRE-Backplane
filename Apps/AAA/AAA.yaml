@@ -25,6 +25,12 @@ spec:
                     k8gbPrimaryGeoTag: 'home1'
                     readReplicaHosts: []
                     authentik:
+                      clusterMesh:
+                        service:
+                          type: 'ClusterIP'
+                          loadBalancerIP: ''
+                          externalTrafficPolicy: ''
+                          annotations: {}
                       ldap:
                         enabled: true
                         anycastIP: ''
@@ -61,6 +67,14 @@ spec:
                     readReplicaHosts:
                       - 'psql-int-rep.core-dc1-talos-prod.dc1.yxl.mylogin.space'
                     authentik:
+                      clusterMesh:
+                        service:
+                          type: 'LoadBalancer'
+                          loadBalancerIP: '10.1.1.77'
+                          externalTrafficPolicy: 'Local'
+                          annotations:
+                            purelb.io/service-group: 'anycast'
+                            purelb.io/addresses: '10.1.1.77'
                       ldap:
                         enabled: true
                         anycastIP: '10.1.1.36'
@@ -101,6 +115,14 @@ spec:
                     readReplicaHosts:
                       - 'psql-int-rep.core-home1-talos-prod.home1.yvr.mylogin.space'
                     authentik:
+                      clusterMesh:
+                        service:
+                          type: 'LoadBalancer'
+                          loadBalancerIP: '10.1.1.77'
+                          externalTrafficPolicy: 'Local'
+                          annotations:
+                            purelb.io/service-group: 'core-anycast'
+                            purelb.io/addresses: '10.1.1.77'
                       ldap:
                         enabled: true
                         anycastIP: '10.1.1.36'
@@ -211,6 +233,12 @@ spec:
                 authentik:
                   clusterMesh:
                     enabled: {{ .values.authentik.ldap.clusterMesh.enabled }}
+                    service:
+                      type: '{{ .values.authentik.clusterMesh.service.type }}'
+                      loadBalancerIP: '{{ .values.authentik.clusterMesh.service.loadBalancerIP }}'
+                      externalTrafficPolicy: '{{ .values.authentik.clusterMesh.service.externalTrafficPolicy }}'
+                      annotations:
+                        {{- toYaml .values.authentik.clusterMesh.service.annotations | nindent 24 }}
 
                   authentik:
                     log_level: warning
@@ -294,13 +322,6 @@ spec:
                         external-dns.kubernetes.io/hostname: 'aaa-server.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.mylogin.space'
                         # TODO(external-dns-011): Remove the legacy annotation after upgrading ExternalDNS.
                         external-dns.alpha.kubernetes.io/hostname: aaa-server.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.mylogin.space
-                        {{ if eq .values.clusterName "core-dc1-talos-prod" }}
-                        purelb.io/service-group: 'anycast'
-                        purelb.io/addresses: '10.1.1.77'
-                        {{ else if eq .values.clusterName "core-home1-talos-prod" }}
-                        purelb.io/service-group: 'core-anycast'
-                        purelb.io/addresses: '10.1.1.77'
-                        {{ end }}
                   global:
                     additionalLabels:
                       resolvemy.host/env: '{{ .values.environment }}'
