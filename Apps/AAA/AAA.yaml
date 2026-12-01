@@ -434,24 +434,8 @@ spec:
                                 labelSelector:
                                   matchLabels:
                                     app.kubernetes.io/name: 'myloginspace-ldap'
-                            tolerations:
-                              - key: 'load'
-                                operator: Equal
-                                value: 'testing'
-                                effect: NoSchedule
                 {{ else if eq .values.clusterName "core-dc1-talos-prod" }}
                 patches:
-                  - target:
-                      version: v1
-                      kind: Service
-                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
-                    patch: |-
-                      apiVersion: v1
-                      kind: Service
-                      metadata:
-                        name: unused
-                      spec:
-                        trafficDistribution: PreferSameNode
                   - target:
                       group: apps
                       version: v1
@@ -498,19 +482,6 @@ spec:
                                     value: 'false'
                                   - name: AUTHENTIK_POSTGRESQL__CONN_MAX_AGE
                                     value: '3600'
-                {{ else }}
-                patches:
-                  - target:
-                      version: v1
-                      kind: Service
-                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
-                    patch: |-
-                      apiVersion: v1
-                      kind: Service
-                      metadata:
-                        name: unused
-                      spec:
-                        trafficDistribution: PreferSameNode
                 {{ end }}
 
       destination:
