@@ -82,7 +82,6 @@ psql:
   ldapSidecar:
     enabled: true
     image: 'ghcr.io/goauthentik/ldap:2026.8.7'
-    authentikHost: 'https://idp.mylogin.space'
     ldapPort: 3389
     resources:
       requests:
@@ -208,6 +207,7 @@ gateway:
 #
 tenant:
   domain: mylogin.space
+  authentikHost: 'https://idp.mylogin.space'
 
 datacenter: dc1
 
@@ -240,6 +240,11 @@ ldap:
     searchFilter: (objectclass=user)
 
 pooler:
+  image:
+    repository: 'kristianfjones/pgpool'
+    digest: 'sha256:a83a29974388b826fb3497d04c5f82d56f7c85c6666fd25f5ac889163d1e15a1'
+    pullPolicy: 'IfNotPresent'
+
   # 64 children x 4 pools x 3 PGPool replicas allows up to 768 pooled
   # backend connections: 18.75% of PostgreSQL's 4096 connection capacity.
   numInitChildren: 64

@@ -50,9 +50,9 @@ controllers:
     initContainers:
       clean-runtime:
         image:
-          repository: kristianfjones/pgpool
-          digest: 'sha256:b101c0e0a33c4aa8fd9641f4e6a112851735e62bcd494e8c741a31086b7eba6b'
-          pullPolicy: IfNotPresent
+          repository: '{{ .Values.pooler.image.repository }}'
+          digest: '{{ .Values.pooler.image.digest }}'
+          pullPolicy: '{{ .Values.pooler.image.pullPolicy }}'
         command:
           - /bin/sh
           - -ec
@@ -75,9 +75,9 @@ controllers:
         enabled: false
       pgpool:
         image:
-          repository: kristianfjones/pgpool
-          digest: 'sha256:b101c0e0a33c4aa8fd9641f4e6a112851735e62bcd494e8c741a31086b7eba6b'
-          pullPolicy: IfNotPresent
+          repository: '{{ .Values.pooler.image.repository }}'
+          digest: '{{ .Values.pooler.image.digest }}'
+          pullPolicy: '{{ .Values.pooler.image.pullPolicy }}'
         resources:
           requests:
             cpu: 128m
@@ -206,9 +206,9 @@ controllers:
       {{- if .Values.pooler.autoRecovery.enabled }}
       recovery:
         image:
-          repository: kristianfjones/pgpool
-          digest: 'sha256:b101c0e0a33c4aa8fd9641f4e6a112851735e62bcd494e8c741a31086b7eba6b'
-          pullPolicy: IfNotPresent
+          repository: '{{ .Values.pooler.image.repository }}'
+          digest: '{{ .Values.pooler.image.digest }}'
+          pullPolicy: '{{ .Values.pooler.image.pullPolicy }}'
         command:
           - /bin/sh
           - /config/auto-recovery.sh
