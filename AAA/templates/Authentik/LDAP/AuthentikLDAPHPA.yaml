@@ -1,0 +1,30 @@
+{{- if and .Values.authentik.ldap.enabled .Values.authentik.ldap.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: myloginspace-ldap
+  labels:
+    app.kubernetes.io/name: myloginspace-ldap
+spec:
+  minReplicas: {{ .Values.authentik.ldap.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.authentik.ldap.autoscaling.maxReplicas }}
+  behavior:
+    {{- toYaml .Values.authentik.ldap.autoscaling.behavior | nindent 4 }}
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: myloginspace-ldap
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.authentik.ldap.autoscaling.targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.authentik.ldap.autoscaling.targetMemoryUtilizationPercentage }}
+{{- end }}
