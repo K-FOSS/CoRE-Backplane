@@ -18,6 +18,15 @@ spec:
     storageClass: '{{ . }}'
     {{- end }}
 
+  initContainers:
+    - name: startup-delay
+      image: '{{ .Values.psql.startupDelayImage }}'
+      command:
+        - /bin/sh
+        - -c
+      args:
+        - 'sleep {{ .Values.psql.startupDelaySeconds }}'
+
   {{- if $exporter.enabled }}
   sidecars:
     - name: postgres-exporter
