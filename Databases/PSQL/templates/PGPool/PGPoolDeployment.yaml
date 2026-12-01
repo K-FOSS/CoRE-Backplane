@@ -96,6 +96,15 @@ controllers:
           repository: '{{ .Values.pooler.image.repository }}'
           digest: '{{ .Values.pooler.image.digest }}'
           pullPolicy: '{{ .Values.pooler.image.pullPolicy }}'
+        # The image entrypoint copies the mounted Secret into its runtime TLS
+        # directory. Tighten the private key after that copy and before
+        # starting PGPool; the certificate itself may remain group-readable.
+        args:
+          - '/bin/sh'
+          - '-ec'
+          - >-
+            chmod 0600 /opt/pgpool-II/tls/tls.key &&
+            exec /opt/pgpool-II/bin/start.sh
         resources:
           {{- toYaml .Values.pooler.resources | nindent 10 }}
         securityContext:
