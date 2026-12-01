@@ -61,16 +61,6 @@ spec:
         - name: metrics
           containerPort: 9300
           protocol: TCP
-      readinessProbe:
-        httpGet:
-          path: /outpost.goauthentik.io/ping
-          port: metrics
-          httpHeaders:
-            - name: Host
-              value: localhost
-        initialDelaySeconds: 30
-        periodSeconds: 10
-        timeoutSeconds: 2
       resources:
         {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
       env:
