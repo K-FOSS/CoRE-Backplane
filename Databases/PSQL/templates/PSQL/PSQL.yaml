@@ -48,6 +48,43 @@ spec:
           value: '$(POSTGRES_PASSWORD)'
   {{- end }}
 
+  {{- if .Values.psql.ldapSidecar.enabled }}
+    - name: ldap
+      image: '{{ .Values.psql.ldapSidecar.image }}'
+      ports:
+        - name: ldap
+          containerPort: 3389
+          protocol: TCP
+        - name: ldaps
+          containerPort: 6636
+          protocol: TCP
+        - name: metrics
+          containerPort: 9300
+          protocol: TCP
+      readinessProbe:
+        httpGet:
+          path: /outpost.goauthentik.io/ping
+          port: metrics
+          httpHeaders:
+            - name: Host
+              value: localhost
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 2
+      resources:
+        {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
+      env:
+        - name: AUTHENTIK_HOST
+          value: '{{ .Values.psql.ldapSidecar.authentikHost }}'
+        - name: AUTHENTIK_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: '{{ .Values.psql.ldapSidecar.tokenSecretName }}'
+              key: token
+        - name: AUTHENTIK_INSECURE
+          value: 'true'
+  {{- end }}
+
   numberOfInstances: 3
 
   resources:

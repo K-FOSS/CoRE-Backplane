@@ -55,6 +55,13 @@ ApplicationSet](../Apps/AAA/AAA.yaml) keeps the DC1 Talos server's default
 connection on that global primary hostname too. The server keeps the global
 direct endpoint for Channels LISTEN/NOTIFY, worker advisory locks, and startup
 migrations, following [Authentik's pooler guidance](https://docs.goauthentik.io/install-config/configuration/#session-scoped-operations-and-transaction-mode-poolers).
+Authentik's applicable cache timeouts are 900 seconds: general cached data,
+flow plans, policies, and application-policy results through
+`AUTHENTIK_CACHE__TIMEOUT`, `AUTHENTIK_CACHE__TIMEOUT_FLOWS`,
+`AUTHENTIK_CACHE__TIMEOUT_POLICIES`, and
+`AUTHENTIK_CACHE__TIMEOUT_APPLICATION_POLICIES`. Changing flow bindings,
+policies, or application access may require starting a new flow execution or
+waiting for the existing cache entry to expire.
 Server-side cursors remain enabled (`AUTHENTIK_POSTGRESQL__DISABLE_SERVER_SIDE_CURSORS=false`)
 for the direct PostgreSQL connections. Pgpool-II has backend connection caching
 enabled, not transaction-mode pooling. Authentik documents setting
@@ -64,18 +71,13 @@ maximum connection age guard persistent connections.
 
 The [PGPool configuration](../Databases/PSQL/templates/PGPool/PGPoolConfigTemplate.yaml)
 routes Authentik's writes to the detected primary. Each active Authentik server
-also uses five [read-replica connections](https://docs.goauthentik.io/install-config/configuration/#read-replicas)
-for eligible reads: the two YVR standby pods and all three expected YXL standby
-pods. The PostgreSQL chart publishes a distinct DNS name for each pod through
-its existing headless per-pod Service; these records resolve to pod addresses,
-avoiding a shared Service VIP that would spread Authentik's connection pool
-across replicas opaquely. The fleet ApplicationSet orders local-site endpoints
-first, then peer-site endpoints. The AAA chart renders them as indexed `Host0`
-through `Host4` entries in `aaa-authentik-read-replica`. Every entry uses the
-existing `aaa-authentik-database` Secret for database name, username, and
-password. The replica list excludes YVR's primary pod and the independent
-site-local `psql-dc1-yxl` and `psql-home1-yvr` clusters. Each connection has a
-60-second maximum age and a health check before reuse. PostgreSQL and AAA select
+uses its site's `psql-int-rep.<cluster>.<datacenter>.<region>.mylogin.space`
+replica Service for eligible reads. The fleet ApplicationSet renders that
+site-local hostname as `Host0` in `aaa-authentik-read-replica`; the Service
+selects available standby backends instead of pinning Authentik to individual
+pod DNS records. The connection uses the existing `aaa-authentik-database`
+Secret for database name, username, and password and has a 60-second maximum
+age and health check before reuse. PostgreSQL and AAA select
 their hubs independently: AAA's `hub` value controls the `authentik-core`
 credential producer, not database leadership.
 
@@ -85,7 +87,7 @@ an Authentik read-replica connection. The ApplicationSet keeps that worker at
 zero replicas. Its direct endpoint is a PostgreSQL standby and cannot support
 worker writes or session-scoped operations if the worker is enabled. Move its
 direct endpoint to a writable primary before scaling it up. The [upstream Helm
-chart's deployment templates](https://github.com/goauthentik/helm/tree/authentik-2026.8.6/charts/authentik/templates)
+chart's deployment templates](https://github.com/goauthentik/helm/tree/authentik-2026.8.7/charts/authentik/templates)
 append per-component environment entries to the shared values. Server replicas
 default to two with a PodDisruptionBudget; enabled workers and outposts depend
 on the shared database and secret-store chain.
@@ -164,6 +166,8 @@ deployment settings. Current defaults:
 - retain background task records for 12 hours before worker cleanup;
 - load email credentials from `authentik-core`;
 - run two server replicas with a PDB;
+- expose the ClusterMesh-facing `aaa-core-authentik` Service as a LoadBalancer
+  on `10.1.1.77` with local external-traffic routing;
 - enable server metrics, ServiceMonitor, and Prometheus rules;
 - enable LDAP, RADIUS, and proxy outposts.
 
@@ -171,6 +175,10 @@ The ApplicationSet mounts `myloginspace-default-certificates` into Authentik
 workers. Authentik discovers certificates by the directory containing
 `tls.crt` and `tls.key`; the mount directory is cluster-specific, with an
 established `tls` exception for the DC1 Talos cluster.
+
+The DC1 and HOME1 `aaa-core-authentik` Services carry PureLB fixed-address
+annotations for `10.1.1.77`, using the `anycast` and `core-anycast` ServiceGroups
+respectively.
 
 `AUTHENTIK_WORKER__TASK_EXPIRATION` is set to `hours=12` for the chart's
 Authentik containers. Authentik's workers purge expired tasks on their cleanup
@@ -183,25 +191,36 @@ and [background task lifecycle](https://docs.goauthentik.io/worker/).
 | Values | Resources and ports |
 | --- | --- |
 | `authentik.ldap.enabled`, `replicas` | LDAP outpost Deployment, token ExternalSecret, and cluster-scoped Service exposing TCP/UDP 389, 636, and metrics 9300. |
+| `authentik.ldap.autoscaling` | Enables the LDAP outpost HPA with 2–4 replicas, CPU/memory targets, and stabilized scale-up/scale-down behavior. |
+| `authentik.ldap.service.externalDNSHostname` | Publishes the local LDAP Service through ExternalDNS when set; only HOME1 sets it. |
 | `authentik.ldap.clusterMesh.enabled` | Creates the dedicated LDAP global Service and opts it into Cilium global-service discovery and EndpointSlice synchronization. |
-| `authentik.ldap.globalService` | Configures the global Service type, class, annotations, labels, node-port allocation, and external traffic policy. It remains `ClusterIP` by default. |
-| `authentik.ldap.k8gb.enabled` | Enables the LDAP Service-mode Gslb when the global Service is a LoadBalancer. |
+| `authentik.ldap.globalService` | Configures the global Service type, class, annotations, labels, node-port allocation, external traffic policy, and traffic distribution. It remains `ClusterIP` by default. |
+| `authentik.ldap.globalService.externalDNSHostname` | Publishes the global LDAP Service through ExternalDNS when set by the ApplicationSet. |
+| `authentik.ldap.k8gb.enabled`, `service` | Enables the LDAP Service-mode Gslb and its separate site-local LoadBalancer Service. |
 | `authentik.radius.enabled`, `replicas` | RADIUS outpost Deployment and Service exposing TCP/UDP 1812 and metrics 9300. |
 | `authentik.radius.additionalExternalDNSHostname` | Optional additional hostname appended to the RADIUS Service's cluster-specific ExternalDNS hostname. |
 | `authentik.radius.clusterMesh.enabled` | Opts the RADIUS Service into Cilium global-service discovery and EndpointSlice synchronization. |
-| `authentik.radius.service` | Configures the RADIUS Service type, class, annotations, labels, node-port allocation, and external traffic policy. It remains `ClusterIP` by default. |
+| `authentik.radius.service` | Configures the RADIUS Service type, class, annotations, labels, node-port allocation, external traffic policy, and traffic distribution. It remains `ClusterIP` by default. |
 | `authentik.radius.k8gb.enabled` | Enables the RADIUS Service-mode Gslb; disabled in every fleet target. |
 | `authentik.proxy.enabled`, `replicas` | Proxy outpost Deployment, token ExternalSecret, Service on port 80, and `/outpost.goauthentik.io` HTTPRoute. |
 
-Outposts connect to the local Authentik server over cluster DNS with
-`AUTHENTIK_INSECURE=true`; the traffic remains inside the cluster service
-network. Their tokens determine outpost identity and authorization.
+LDAP pods include a full Authentik server sidecar using the pinned server image
+and `aaa-authentik-database` Secret; the LDAP container connects to it at
+`http://127.0.0.1:9000`. RADIUS and proxy outposts connect to the local
+Authentik Service. All outpost tokens determine outpost identity and
+authorization. Authentik's
+[outpost deployment documentation](https://docs.goauthentik.io/add-secure-apps/outposts/)
+describes the standard separate-container model.
 
 The owning ApplicationSet enables [Cilium global Services](https://docs.cilium.io/en/stable/network/clustermesh/global-services/)
 for LDAP and RADIUS on the two Talos ClusterMesh peers. It leaves the legacy
 K3s target local. LDAP uses a dedicated `myloginspace-ldap-global` Service;
-the existing `myloginspace-ldap` Service remains cluster-scoped. Neither LDAP
-Service carries ExternalDNS annotations or `lan-mode`/`wan-mode` labels. Global Services have
+the existing `myloginspace-ldap` Service remains cluster-scoped. The global
+LDAP Services publish `ldap-dc1.mylogin.space` and `ldap-home1.mylogin.space`
+from the ApplicationSet's `datacenter` and `domainRoot` values. Each has the
+`wan-mode: public` label required by ExternalDNS, but no `lan-mode` label.
+Only HOME1's local LDAP Service publishes
+`ldap.core-home1-talos-prod.home1.yvr.mylogin.space`. Global Services have
 identical names and namespaces on the mesh peers, so Cilium can combine their
 backends. Both outposts' global Services use
 [`local` service affinity](https://docs.cilium.io/en/stable/network/clustermesh/affinity/),
@@ -313,8 +332,9 @@ documentation](https://docs.cilium.io/en/stable/network/clustermesh/global-servi
 Kubernetes' [Service traffic distribution documentation](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution),
 and [Kubernetes Service documentation](https://kubernetes.io/docs/concepts/services-networking/service/).
 
-The HTTPRoute hostname, Gateway section name, CORS origin, Vault paths, and
-some namespaces/domains are currently hardcoded. The
+The fleet ApplicationSet derives the HTTPRoute and K8GB route hostnames from
+its `domainRoot`; the chart defaults remain literal. The Gateway section name,
+CORS origin, Vault paths, and some namespaces/domains are currently hardcoded. The
 `gateway.sectionName` value is present but the Route currently uses a fixed
 section name.
 

@@ -69,6 +69,20 @@ psql:
       cpu: '4'
       memory: '8Gi'
 
+  # Optional LDAP outpost sidecar for the site-local PostgreSQL pods.
+  ldapSidecar:
+    enabled: true
+    image: 'ghcr.io/goauthentik/ldap:2026.8.7'
+    authentikHost: 'http://aaa-core-authentik.core-prod.svc.cluster.local'
+    tokenSecretName: 'ldap-credentials'
+    resources:
+      requests:
+        cpu: '25m'
+        memory: '64Mi'
+      limits:
+        cpu: '250m'
+        memory: '128Mi'
+
   secretStore:
     - name: mainvault-core
       kind: ClusterSecretStore
