@@ -57,6 +57,19 @@ authentik:
 
     priorityClassName: tier2-priority
 
+    # Keep node distribution preferential: pods should spread across nodes when
+    # possible, but remain schedulable when a site has limited capacity.
+    affinity:
+      podAntiAffinity: soft
+      nodeAffinity:
+        type: soft
+        matchExpressions: []
+
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: 'kubernetes.io/hostname'
+        whenUnsatisfiable: 'ScheduleAnyway'
+
     env:
       - name: CLUSTER_NAME
         valueFrom:
