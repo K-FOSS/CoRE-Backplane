@@ -248,7 +248,7 @@ pooler:
   autoscaling:
     enabled: true
     minReplicas: 3
-    maxReplicas: 6
+    maxReplicas: 4
     targetCPUUtilizationPercentage: 70
     targetMemoryUtilizationPercentage: 80
     behavior:
@@ -277,14 +277,14 @@ pooler:
   resources:
     requests:
       cpu: '250m'
-      memory: '384Mi'
+      memory: '1Gi'
     limits:
-      cpu: '4019m'
-      memory: '4Gi'
+      cpu: '2'
+      memory: '2Gi'
 
-  # 64 children x 4 pools x 3 PGPool replicas allows up to 768 pooled
-  # backend connections: 18.75% of PostgreSQL's 4096 connection capacity.
-  numInitChildren: 64
+  # 48 children x 4 pools x 3 PGPool replicas retains burst capacity for the
+  # shared fleet without pre-forking more children than current traffic needs.
+  numInitChildren: 48
   maxPool: 4
 
   connections:
