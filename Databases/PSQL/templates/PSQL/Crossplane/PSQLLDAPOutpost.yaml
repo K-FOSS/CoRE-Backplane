@@ -2,7 +2,7 @@
 apiVersion: tf.upbound.io/v1beta1
 kind: Workspace
 metadata:
-  name: psql-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost
+  name: psql-{{ .Values.cluster.name }}-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost
 
   annotations:
     argocd.argoproj.io/sync-wave: '60'
@@ -13,7 +13,7 @@ spec:
 
   writeConnectionSecretToRef:
     namespace: {{ .Release.Namespace }}
-    name: psql-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost
+    name: psql-{{ .Values.cluster.name }}-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost
 
   forProvider:
     source: Inline
@@ -27,7 +27,7 @@ spec:
       }
 
       resource "authentik_provider_ldap" "psql" {
-        name        = "{{ .Values.authentik.ldap.providerName }}"
+        name        = "{{ .Values.authentik.ldap.providerName }}-{{ .Values.cluster.name }}"
         base_dn     = "dc=ldap,dc=mylogin,dc=space"
         bind_flow   = data.authentik_flow.authentication.id
         unbind_flow = data.authentik_flow.invalidation.id
@@ -36,14 +36,14 @@ spec:
       }
 
       resource "authentik_application" "psql" {
-        name              = "PSQL LDAP"
-        slug              = "psql-{{ .Values.datacenter }}-{{ .Values.region }}-ldap"
+        name              = "PSQL LDAP {{ .Values.cluster.name }}"
+        slug              = "psql-{{ .Values.cluster.name }}-{{ .Values.datacenter }}-{{ .Values.region }}-ldap"
         group             = "{{ .Values.datacenter }}-{{ .Values.cluster.name }}"
         protocol_provider = authentik_provider_ldap.psql.id
       }
 
       resource "authentik_outpost" "psql" {
-        name               = "{{ .Values.authentik.ldap.outpostName }}"
+        name               = "{{ .Values.authentik.ldap.outpostName }}-{{ .Values.cluster.name }}"
         type               = "ldap"
         protocol_providers = [authentik_provider_ldap.psql.id]
       }
