@@ -19,13 +19,21 @@ spec:
     {{- end }}
 
   initContainers:
-    - name: startup-delay
-      image: '{{ .Values.psql.startupDelayImage }}'
+    - name: shutdown-delay
+      image: '{{ .Values.psql.shutdownDelayImage }}'
       command:
         - /bin/sh
         - -c
       args:
-        - 'sleep {{ .Values.psql.startupDelaySeconds }}'
+        - 'while :; do sleep 3600; done'
+      restartPolicy: Always
+      lifecycle:
+        preStop:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - 'sleep {{ .Values.psql.shutdownDelaySeconds }}'
 
   {{- if $exporter.enabled }}
   sidecars:
