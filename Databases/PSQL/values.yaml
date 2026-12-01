@@ -34,7 +34,7 @@ psql:
   startupDelayImage: 'docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4'
   # Keep the site-local pod terminating while the PostgreSQL shutdown path
   # drains connections and releases its Patroni state.
-  shutdownDelaySeconds: 300
+  shutdownDelaySeconds: 30
   shutdownDelayImage: 'docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4'
 
   # Required when standby is enabled. The owning ApplicationSet derives this
@@ -312,6 +312,9 @@ pgadmin:
   domain: 'pgadmin.k8s.dc1.yxl.mylogin.space'
 
 authentik:
+  ldap:
+    providerName: 'myloginspace-psql-ldap'
+    outpostName: 'myloginspace-psql-ldap'
   proxy:
     outpostName: 'myloginspace-proxy'
 

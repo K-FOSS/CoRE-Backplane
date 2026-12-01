@@ -1,0 +1,62 @@
+{{- if .Values.psql.ldapSidecar.enabled }}
+apiVersion: tf.upbound.io/v1beta1
+kind: Workspace
+metadata:
+  name: psql-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost
+
+  annotations:
+    argocd.argoproj.io/sync-wave: '60'
+
+spec:
+  providerConfigRef:
+    name: authentik
+
+  writeConnectionSecretToRef:
+    namespace: {{ .Release.Namespace }}
+    name: psql-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost
+
+  forProvider:
+    source: Inline
+    module: |
+      data "authentik_flow" "authentication" {
+        slug = "default-authentication-flow"
+      }
+
+      data "authentik_flow" "invalidation" {
+        slug = "default-invalidation-flow"
+      }
+
+      resource "authentik_provider_ldap" "psql" {
+        name        = "{{ .Values.authentik.ldap.providerName }}"
+        base_dn     = "dc=ldap,dc=mylogin,dc=space"
+        bind_flow   = data.authentik_flow.authentication.id
+        unbind_flow = data.authentik_flow.invalidation.id
+        bind_mode   = "direct"
+        search_mode = "direct"
+      }
+
+      resource "authentik_application" "psql" {
+        name              = "PSQL LDAP"
+        slug              = "psql-{{ .Values.datacenter }}-{{ .Values.region }}-ldap"
+        group             = "{{ .Values.datacenter }}-{{ .Values.cluster.name }}"
+        protocol_provider = authentik_provider_ldap.psql.id
+      }
+
+      resource "authentik_outpost" "psql" {
+        name               = "{{ .Values.authentik.ldap.outpostName }}"
+        type               = "ldap"
+        protocol_providers = [authentik_provider_ldap.psql.id]
+      }
+
+      output "application_id" {
+        value = authentik_application.psql.uuid
+      }
+
+      output "provider_id" {
+        value = authentik_provider_ldap.psql.id
+      }
+
+      output "outpost_id" {
+        value = authentik_outpost.psql.id
+      }
+{{- end }}
