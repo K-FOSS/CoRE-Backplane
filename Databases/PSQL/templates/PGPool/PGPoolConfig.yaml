@@ -46,6 +46,17 @@ spec:
         key: AAA/Authentik/Database
         property: Password
 
+    # Dedicated, cluster-scoped LDAP bind identity for PGPool.
+    - secretKey: LDAPBindDN
+      remoteRef:
+        key: PSQL/Local/{{ .Values.region }}/{{ .Values.datacenter }}/{{ .Values.cluster.name }}/PGPoolLDAP
+        property: bindDN
+
+    - secretKey: LDAPBindPassword
+      remoteRef:
+        key: PSQL/Local/{{ .Values.region }}/{{ .Values.datacenter }}/{{ .Values.cluster.name }}/PGPoolLDAP
+        property: password
+
     # PostgreSQL operator administration credentials.
     - secretKey: OPSUsername
       remoteRef:

@@ -311,7 +311,7 @@ data:
     host    all    all        ::1/128      trust
     host    all    {{ `{{ .AAAUsername }}` }} 0.0.0.0/0    password
     host    all    {{ `{{ .OPSUsername }}` }} 0.0.0.0/0    password
-    host    all    all        0.0.0.0/0    ldap ldapserver={{ .Values.ldap.pooler.server }} ldapport={{ .Values.ldap.pooler.port }} ldapscheme={{ .Values.ldap.pooler.scheme }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}" backend_use_passwd=1
+    host    all    all        0.0.0.0/0    ldap ldapserver={{ .Values.ldap.pooler.server }} ldapport={{ .Values.ldap.pooler.port }} ldapscheme={{ .Values.ldap.pooler.scheme }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ `{{ .LDAPBindDN }}` }}" ldapbindpasswd="{{ `{{ .LDAPBindPassword }}` }}" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}" backend_use_passwd=1
   pool_passwd: |
     {{ `{{ .AAAUsername }}:{{ .AAAPassword }}` }}
     {{ `{{ .OPSUsername }}:{{ .OPSPassword }}` }}

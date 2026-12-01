@@ -1,0 +1,15 @@
+apiVersion: mylogin.space/v1alpha1
+kind: User
+metadata:
+  name: 'pgpool-ldap-{{ .Values.cluster.name }}'
+  namespace: '{{ .Release.Namespace }}'
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+spec:
+  name: 'PGPool LDAP {{ .Values.cluster.name }}'
+  username: 'pgpool-ldap-{{ .Values.cluster.name }}'
+  serviceAccount: true
+  groups:
+    - 'LDAPService'
+  writeConnectionSecretToRef:
+    name: 'pgpool-ldap-credentials'
