@@ -31,6 +31,21 @@ postgres-operator:
       - 'argocd.argoproj.io/instance'
     pod_environment_configmap: 'core-prod/psql-ops-override'
     pod_management_policy: 'parallel'
+    # Bind each generated PostgreSQL pod service account to the repository
+    # role, which adds only GET access to the Kubernetes API Service needed by
+    # Spilo's API-service bypass check.
+    pod_service_account_role_binding_definition: |-
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: 'postgres-pod'
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: 'ClusterRole'
+        name: 'postgres-pod-core'
+      subjects:
+        - kind: 'ServiceAccount'
+          name: 'postgres-pod'
     # Give Patroni/Spilo 30 seconds to complete graceful shutdown before
     # Kubernetes force kills the PostgreSQL pod.
     pod_terminate_grace_period: '30s'

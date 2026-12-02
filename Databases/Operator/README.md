@@ -1,15 +1,23 @@
-# Database Operator chart
+# CoRE-Backplane Databases/Operator Stack
 
-This chart installs the Zalando PostgreSQL Operator and Percona XtraDB Cluster
-Operator. It also contains manifests for the Percona MongoDB operator path and
-PostgreSQL operator configuration/secrets. It is owned by
-`Apps/Storage/DBOperator.yaml`.
+This stack installs the [Zalando PostgreSQL Operator](https://github.com/zalando/postgres-operator/tree/v2.0.3/charts/postgres-operator) and [Percona XtraDB Cluster Operator](https://github.com/percona/percona-helm-charts/tree/main/charts/pxc-operator). The [DB Operator ApplicationSet](../../Apps/Storage/DBOperator.yaml) owns it; the [database stack](../PSQL/README.md) owns the PostgreSQL clusters it manages.
 
-Operators and CRDs must be established before database clusters. Review CRD
-conversion/storage versions, watched namespaces, RBAC, admission webhooks and
-operator/database compatibility before upgrades.
+## Ownership and targets
 
-An operator upgrade can reconcile every managed database. Render and test
-upgrades against a non-critical cluster first, preserve database-native
-backups, and monitor reconciliation, leader election and database disruption.
-Do not remove CRDs while managed database custom resources still exist.
+The ApplicationSet selects `mylogin.space/tenant=core.mylogin.space` clusters, currently HOME1/YVR Talos, DC1/YXL Talos, and legacy DC1 K3s. Lovely renders this Helm chart and merges each cluster's domain and operator controller ID. The checked-in `kustomization.yaml` enables Lovely's Kustomize stage. The chart also renders MongoDB operator resources and PostgreSQL pod environment and backup Secret references.
+
+The [pinned chart dependencies](Chart.yaml) supply the operator Deployments, RBAC, configuration, and CRDs. The PostgreSQL `Postgresql`, `OperatorConfiguration`, and `PostgresTeam` CRDs are cluster scoped; Argo CD lists them as resources of each operator Application. The [operator setting](values.yaml) disables its own CRD registration so Argo owns schema updates, as described in the [upstream administration guide](https://github.com/zalando/postgres-operator/blob/v2.0.3/docs/administrator.md#custom-resource-definition). The operator and CRDs must precede the [PostgreSQL ApplicationSet](../../Apps/Storage/PSQL.yaml), whose clusters use the controller ID injected here.
+
+## Version 2 upgrade
+
+The PostgreSQL operator chart is pinned to 2.0.3. Review the [v1 to v2 migration guide](https://github.com/zalando/postgres-operator/blob/v2.0.3/docs/migrate.md), [2.0.3 release notes](https://github.com/zalando/postgres-operator/releases/tag/v2.0.3), and [operator upgrade instructions](https://github.com/zalando/postgres-operator/blob/v2.0.3/docs/administrator.md#upgrading-the-operator) before reconciliation. All five currently managed PostgreSQL clusters run version 17, which v2.0.3 supports. The chart's CRDs need to be updated with the operator; do not assume a Helm upgrade alone updates an installed CRD. Inspect the rendered CRD diff and Argo resource list before sync.
+
+The [operator values](values.yaml) explicitly keep `kubernetes_use_configmaps: false`, retaining the current Patroni Endpoint DCS. Upstream v2 defaults to ConfigMaps. Switching a replicated cluster directly between these backends can cause split brain; the [migration guide](https://github.com/zalando/postgres-operator/blob/v2.0.3/docs/migrate.md#k8s-endpoints-are-deprecated) requires a separate scale-in to one instance, primary replacement with downtime, health check, scale-out, and orphan Endpoint cleanup. The operator prefers pod anti-affinity during scheduling so replicas are spread when possible, and sets `pod_terminate_grace_period` to `30s`, allowing site-local and shared PostgreSQL pods a short graceful-shutdown window before forceful termination. These are operator-wide settings rather than per-cluster PostgreSQL fields. The minimum automatic major upgrade threshold is 14, matching the v2 support floor; the existing PostgreSQL 17 resources do not trigger a major upgrade.
+
+The [shared](../PSQL/templates/PSQL-Core/PSQL.yaml), [site-local](../PSQL/templates/PSQL/PSQL.yaml), and [restore](../PSQL/templates/PSQL-Core/Restore.yaml) PostgreSQL manifests explicitly retain `password_encryption: md5` for this transition. The v2 default is SCRAM-SHA-256 and rotates operator-managed passwords with rolling database pod updates. Reconcile the PostgreSQL manifests before the operator upgrade on each cluster, and verify the parameter is present on every live `Postgresql` object. A later SCRAM migration needs client and PGPool compatibility review. The logical backup image follows the 2.0.3 operator release; the Spilo image remains pinned by digest in values.
+
+## Reconciliation and verification
+
+Render with the owning ApplicationSet's injected `cluster_domain` and `controllerID` values and inspect the Deployment, ConfigMap, CRDs, and referenced Secrets. Confirm the existing operator and database Applications are healthy, PostgreSQL backups are usable, and the CRD schema change is safe before sync. Reconcile each database Application's MD5 parameter first, then update the operator CRDs and Deployment together on one cluster at a time; do not broadly sync the fleet. Argo CD's `Synced` state is insufficient: verify the operator Deployment, all `Postgresql` conditions, Patroni leadership and replicas, read/write connections, and logical backup jobs after each site.
+
+If the operator upgrade must be rolled back, restore the prior chart version and matching CRDs only after checking that no new schema fields are in use. Keep the Endpoint DCS setting until the separate HA migration is completed. Never delete a PostgreSQL CRD while managed database resources exist; review Argo prune behavior before changing CRD ownership.

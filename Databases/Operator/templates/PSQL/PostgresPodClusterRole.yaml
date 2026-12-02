@@ -1,0 +1,48 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: 'postgres-pod-core'
+  labels:
+    app.kubernetes.io/name: 'postgres-operator'
+    app.kubernetes.io/component: 'postgres-pod-rbac'
+rules:
+  # Patroni uses Endpoints as the DCS backend for these clusters.
+  - apiGroups:
+      - ''
+    resources:
+      - 'endpoints'
+    verbs:
+      - 'create'
+      - 'delete'
+      - 'deletecollection'
+      - 'get'
+      - 'list'
+      - 'patch'
+      - 'update'
+      - 'watch'
+  - apiGroups:
+      - ''
+    resources:
+      - 'pods'
+    verbs:
+      - 'get'
+      - 'list'
+      - 'patch'
+      - 'update'
+      - 'watch'
+  # Patroni creates the cluster headless Service.
+  - apiGroups:
+      - ''
+    resources:
+      - 'services'
+    verbs:
+      - 'create'
+  # Spilo checks this built-in API Service before enabling its direct API path.
+  - apiGroups:
+      - ''
+    resources:
+      - 'services'
+    resourceNames:
+      - 'kubernetes'
+    verbs:
+      - 'get'

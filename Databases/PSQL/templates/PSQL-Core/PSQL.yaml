@@ -86,6 +86,91 @@ spec:
   {{- end }}
 
   {{- if .Values.psql.ldapSidecar.enabled }}
+    {{- if .Values.psql.authentikSidecar.enabled }}
+    - name: authentik
+      image: '{{ .Values.psql.authentikSidecar.image }}'
+      command:
+        - '/bin/sh'
+        - '-c'
+      args:
+        - |-
+          until python -c '
+          import os
+          import sys
+          import psycopg
+
+          try:
+              with psycopg.connect(
+                  host=os.environ["AUTHENTIK_POSTGRESQL__HOST"],
+                  dbname=os.environ["AUTHENTIK_POSTGRESQL__NAME"],
+                  user=os.environ["AUTHENTIK_POSTGRESQL__USER"],
+                  password=os.environ["AUTHENTIK_POSTGRESQL__PASSWORD"],
+                  connect_timeout=3,
+              ) as connection:
+                  with connection.cursor() as cursor:
+                      cursor.execute("SELECT NOT pg_is_in_recovery()")
+                      sys.exit(0 if cursor.fetchone()[0] else 1)
+          except Exception:
+              sys.exit(1)
+          '; do
+            sleep 5
+          done
+          exec ak server
+      ports:
+        - name: authentik-http
+          containerPort: 9000
+          protocol: 'TCP'
+      readinessProbe:
+        httpGet:
+          path: /-/health/ready/
+          port: authentik-http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+      resources:
+        {{- toYaml .Values.psql.authentikSidecar.resources | nindent 8 }}
+      env:
+        - name: AUTHENTIK_WEB__BASE_URL
+          value: '{{ .Values.tenant.authentikHost }}'
+        - name: AUTHENTIK_OUTPOSTS__DISCOVER
+          value: 'false'
+        - name: AUTHENTIK_ERROR_REPORTING__ENABLED
+          value: 'false'
+        - name: AUTHENTIK_LISTEN__HTTP
+          value: '0.0.0.0:9000'
+        - name: AUTHENTIK_LISTEN__HTTPS
+          value: ''
+        - name: AUTHENTIK_POSTGRESQL__HOST
+          value: '/var/run/postgresql'
+        - name: AUTHENTIK_POSTGRESQL__DIRECT__HOST
+          value: '/var/run/postgresql'
+        - name: AUTHENTIK_POSTGRESQL__DISABLE_SERVER_SIDE_CURSORS
+          value: 'false'
+        - name: AUTHENTIK_POSTGRESQL__CONN_MAX_AGE
+          value: '60'
+        - name: AUTHENTIK_POSTGRESQL__CONN_HEALTH_CHECKS
+          value: 'true'
+        - name: AUTHENTIK_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: 'aaa-authentik-database'
+              key: 'SecretKey'
+        - name: AUTHENTIK_POSTGRESQL__NAME
+          valueFrom:
+            secretKeyRef:
+              name: 'aaa-authentik-database'
+              key: 'Database'
+        - name: AUTHENTIK_POSTGRESQL__USER
+          valueFrom:
+            secretKeyRef:
+              name: 'aaa-authentik-database'
+              key: 'Username'
+        - name: AUTHENTIK_POSTGRESQL__PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: 'aaa-authentik-database'
+              key: 'Password'
+    {{- end }}
     - name: ldap
       image: '{{ .Values.psql.ldapSidecar.image }}'
       ports:
@@ -102,14 +187,14 @@ spec:
         {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
       env:
         - name: AUTHENTIK_HOST
-          value: '{{ .Values.tenant.authentikHost }}'
+          value: 'http://127.0.0.1:9000'
         - name: AUTHENTIK_TOKEN
           valueFrom:
             secretKeyRef:
               name: 'psql-{{ .Values.cluster.name }}-{{ .Values.datacenter }}-{{ .Values.region }}-ldap-outpost'
               key: outpost_token
         - name: AUTHENTIK_INSECURE
-          value: 'false'
+          value: 'true'
   {{- end }}
 
   {{- with .Values.psql.maintenanceWindows }}
