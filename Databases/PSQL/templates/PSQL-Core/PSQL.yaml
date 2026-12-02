@@ -43,7 +43,7 @@ spec:
               - -c
               - 'sleep {{ .Values.psql.shutdownDelaySeconds }}'
 
-  {{- if or .Values.psql.dnsOverrides .Values.psql.authentikProxy.enabled }}
+  {{- if or .Values.psql.dnsOverrides .Values.psql.authentikProxy.enabled .Values.psql.authentikDatabaseProxy.enabled }}
   additionalVolumes:
     {{- if .Values.psql.dnsOverrides }}
     - name: 'pod-hosts'
@@ -55,7 +55,7 @@ spec:
         configMap:
           name: 'psql-main-hosts'
     {{- end }}
-    {{- if .Values.psql.authentikProxy.enabled }}
+    {{- if or .Values.psql.authentikProxy.enabled .Values.psql.authentikDatabaseProxy.enabled }}
     - name: 'authentik-proxy-config'
       mountPath: '/etc/haproxy/haproxy.cfg'
       subPath: 'haproxy.cfg'
@@ -113,6 +113,7 @@ spec:
           try:
               with psycopg.connect(
                   host=os.environ["AUTHENTIK_POSTGRESQL__HOST"],
+                  port=int(os.environ["AUTHENTIK_POSTGRESQL__PORT"]),
                   dbname=os.environ["AUTHENTIK_POSTGRESQL__NAME"],
                   user=os.environ["AUTHENTIK_POSTGRESQL__USER"],
                   password=os.environ["AUTHENTIK_POSTGRESQL__PASSWORD"],
@@ -145,9 +146,13 @@ spec:
         - name: AUTHENTIK_LISTEN__HTTPS
           value: ''
         - name: AUTHENTIK_POSTGRESQL__HOST
-          value: '/var/run/postgresql'
+          value: '{{ if .Values.psql.authentikDatabaseProxy.enabled }}127.0.0.1{{ else }}/var/run/postgresql{{ end }}'
+        - name: AUTHENTIK_POSTGRESQL__PORT
+          value: '{{ if .Values.psql.authentikDatabaseProxy.enabled }}{{ .Values.psql.authentikDatabaseProxy.port }}{{ else }}5432{{ end }}'
         - name: AUTHENTIK_POSTGRESQL__DIRECT__HOST
-          value: '/var/run/postgresql'
+          value: '{{ if .Values.psql.authentikDatabaseProxy.enabled }}127.0.0.1{{ else }}/var/run/postgresql{{ end }}'
+        - name: AUTHENTIK_POSTGRESQL__DIRECT__PORT
+          value: '{{ if .Values.psql.authentikDatabaseProxy.enabled }}{{ .Values.psql.authentikDatabaseProxy.port }}{{ else }}5432{{ end }}'
         - name: AUTHENTIK_POSTGRESQL__DISABLE_SERVER_SIDE_CURSORS
           value: 'false'
         - name: AUTHENTIK_SECRET_KEY
@@ -171,7 +176,7 @@ spec:
               name: 'aaa-authentik-database'
               key: 'Password'
     {{- end }}
-    {{- if .Values.psql.authentikProxy.enabled }}
+    {{- if or .Values.psql.authentikProxy.enabled .Values.psql.authentikDatabaseProxy.enabled }}
     - name: authentik-proxy
       image: '{{ .Values.psql.authentikProxy.image }}'
       command:

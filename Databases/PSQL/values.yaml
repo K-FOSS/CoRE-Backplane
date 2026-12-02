@@ -131,6 +131,15 @@ psql:
         cpu: '100m'
         memory: '128Mi'
 
+  # PostgreSQL TCP proxy for the Authentik server sidecar. The local Unix
+  # socket is preferred; the cluster master Service is the backup endpoint.
+  authentikDatabaseProxy:
+    enabled: true
+    port: 5433
+    localSocket: '/var/run/postgresql/.s.PGSQL.5432'
+    primaryHost: 'psql-main'
+    primaryPort: 5432
+
   secretStore:
     - name: mainvault-core
       kind: ClusterSecretStore
