@@ -56,7 +56,7 @@ spec:
         protocol_providers = [authentik_provider_ldap.psql.id]
         config = jsonencode({
           refresh_interval = "minutes=30"
-          authentik_host = "http://authentik-core:9000/"
+          authentik_host = "{{ if .Values.psql.authentikProxy.enabled }}http://127.0.0.1:{{ .Values.psql.authentikProxy.port }}{{ else }}http://authentik-core:9000{{ end }}/"
           log_level = "trace"
         })
       }

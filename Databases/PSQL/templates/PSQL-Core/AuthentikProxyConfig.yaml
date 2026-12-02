@@ -1,0 +1,28 @@
+{{- if .Values.psql.authentikProxy.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: 'psql-main-authentik-proxy'
+data:
+  haproxy.cfg: |-
+    global
+      maxconn 128
+
+    defaults
+      mode http
+      timeout connect 3s
+      timeout client 60s
+      timeout server 60s
+      option http-keep-alive
+
+    frontend authentik
+      bind 127.0.0.1:{{ .Values.psql.authentikProxy.port }}
+      default_backend authentik-backends
+
+    backend authentik-backends
+      option httpchk GET /-/health/ready/
+      http-check expect status 200
+      http-request set-header Host {{ .Values.psql.authentikProxy.fallbackServerName }}
+      server local 127.0.0.1:9000 check inter 2s fall 3 rise 2
+      server fallback {{ .Values.psql.authentikProxy.fallbackHost }}:{{ .Values.psql.authentikProxy.fallbackPort }} check ssl verify none sni str({{ .Values.psql.authentikProxy.fallbackServerName }}) backup
+{{- end }}

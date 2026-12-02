@@ -236,6 +236,9 @@ spec:
                   shutdownDelaySeconds: 30
                   shutdownDelayImage: 'docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4'
                   ldapPort: '{{ .values.ldapPort }}'
+                  authentikProxy:
+                    fallbackHost: '{{ if ne .values.authentikCoreLoadBalancerIP "" }}{{ .values.authentikCoreLoadBalancerIP }}{{ else }}idp.{{ .values.tenantDomain }}{{ end }}'
+                    fallbackServerName: 'idp.{{ .values.tenantDomain }}'
                   dnsOverrides:
                     - ip: '127.0.0.1'
                       hostnames:

@@ -43,8 +43,9 @@ spec:
               - -c
               - 'sleep {{ .Values.psql.shutdownDelaySeconds }}'
 
-  {{- if .Values.psql.dnsOverrides }}
+  {{- if or .Values.psql.dnsOverrides .Values.psql.authentikProxy.enabled }}
   additionalVolumes:
+    {{- if .Values.psql.dnsOverrides }}
     - name: 'pod-hosts'
       mountPath: '/etc/hosts'
       subPath: 'hosts'
@@ -53,6 +54,17 @@ spec:
       volumeSource:
         configMap:
           name: 'psql-main-hosts'
+    {{- end }}
+    {{- if .Values.psql.authentikProxy.enabled }}
+    - name: 'authentik-proxy-config'
+      mountPath: '/etc/haproxy/haproxy.cfg'
+      subPath: 'haproxy.cfg'
+      targetContainers:
+        - 'authentik-proxy'
+      volumeSource:
+        configMap:
+          name: 'psql-main-authentik-proxy'
+    {{- end }}
   {{- end }}
 
   {{- if $exporter.enabled }}
@@ -159,6 +171,29 @@ spec:
               name: 'aaa-authentik-database'
               key: 'Password'
     {{- end }}
+    {{- if .Values.psql.authentikProxy.enabled }}
+    - name: authentik-proxy
+      image: '{{ .Values.psql.authentikProxy.image }}'
+      command:
+        - '/usr/local/sbin/haproxy'
+        - '-W'
+        - '-db'
+        - '-f'
+        - '/etc/haproxy/haproxy.cfg'
+      ports:
+        - name: authentik-proxy
+          containerPort: {{ .Values.psql.authentikProxy.port }}
+          protocol: 'TCP'
+      readinessProbe:
+        httpGet:
+          path: '/-/health/ready/'
+          port: authentik-proxy
+          scheme: 'HTTP'
+        periodSeconds: 5
+        timeoutSeconds: 3
+      resources:
+        {{- toYaml .Values.psql.authentikProxy.resources | nindent 8 }}
+    {{- end }}
     - name: ldap
       image: '{{ .Values.psql.ldapSidecar.image }}'
       ports:
@@ -175,7 +210,7 @@ spec:
         {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
       env:
         - name: AUTHENTIK_HOST
-          value: 'http://authentik-core:9000'
+          value: '{{ if .Values.psql.authentikProxy.enabled }}http://127.0.0.1:{{ .Values.psql.authentikProxy.port }}{{ else }}http://authentik-core:9000{{ end }}'
         - name: AUTHENTIK_TOKEN
           valueFrom:
             secretKeyRef:
