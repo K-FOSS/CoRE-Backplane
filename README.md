@@ -240,8 +240,8 @@ reviewing its authoritative release notes or downloads:
 - [MQTTX CLI releases](https://github.com/emqx/MQTTX/releases)
 - [MinIO Client downloads](https://dl.min.io/client/mc/release/)
 - [Envoy Gateway releases](https://github.com/envoyproxy/gateway/releases)
-- [Talos releases](https://github.com/siderolabs/talos/releases)
-- [Argo CD releases](https://github.com/argoproj/argo-cd/releases)
+- [Talos v1.14.7 release](https://github.com/siderolabs/talos/releases/tag/v1.14.7)
+- [Argo CD v3.6.3 release](https://github.com/argoproj/argo-cd/releases/tag/v3.6.3)
 - [Longhorn CLI releases](https://github.com/longhorn/cli/releases)
 - [Crossplane CLI documentation](https://docs.crossplane.io/latest/cli/)
 
