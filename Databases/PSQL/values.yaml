@@ -45,6 +45,11 @@ psql:
   # ApplicationSet entry supplies the load-testing taint used by HPC2.
   tolerations: []
 
+  # Pod-local /etc/hosts overrides for the global PostgreSQL cluster. The
+  # Zalando CRD does not expose Kubernetes hostAliases, so these are written
+  # by the existing shutdown-delay init container before PostgreSQL starts.
+  dnsOverrides: []
+
   # Zalando Postgres Operator maintenance windows are evaluated in UTC.
   # 10:00-12:00 UTC is 02:00-04:00 PST (UTC-08:00).
   maintenanceWindows:
@@ -55,6 +60,7 @@ psql:
     workMem: '32MB'
     sharedBuffers: '4GB'
     effectiveCacheSize: '12GB'
+    effectiveIOConcurrency: 64
     maxWorkerProcesses: 8
     maxParallelWorkers: 4
     maxParallelWorkersPerGather: 2

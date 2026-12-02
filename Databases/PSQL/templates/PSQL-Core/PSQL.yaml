@@ -32,7 +32,11 @@ spec:
         - /bin/sh
         - -c
       args:
-        - 'while :; do sleep 3600; done'
+        - |-
+          {{- range .Values.psql.dnsOverrides }}
+          printf '%s %s\n' '{{ .ip }}' '{{ join " " .hostnames }}' >> /etc/hosts
+          {{- end }}
+          while :; do sleep 3600; done
       restartPolicy: Always
       lifecycle:
         preStop:
@@ -136,7 +140,7 @@ spec:
       shared_buffers: '{{ .Values.psql.tuning.sharedBuffers }}'
       work_mem: '{{ .Values.psql.tuning.workMem }}'
       effective_cache_size: '{{ .Values.psql.tuning.effectiveCacheSize }}'
-      effective_io_concurrency: '64'
+      effective_io_concurrency: {{ .Values.psql.tuning.effectiveIOConcurrency | quote }}
       maintenance_work_mem: 2047MB
       max_worker_processes: {{ .Values.psql.tuning.maxWorkerProcesses | quote }}
       max_parallel_workers: {{ .Values.psql.tuning.maxParallelWorkers | quote }}
