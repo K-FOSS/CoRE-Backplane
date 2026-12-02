@@ -24,7 +24,7 @@ data:
       http-check expect status 200
       http-request set-header Host {{ .Values.psql.authentikProxy.fallbackServerName }}
       server local 127.0.0.1:9000 check inter 2s fall 3 rise 2
-      server fallback {{ .Values.psql.authentikProxy.fallbackHost }}:{{ .Values.psql.authentikProxy.fallbackPort }} check ssl verify none sni str({{ .Values.psql.authentikProxy.fallbackServerName }}) backup
+      server fallback {{ .Values.psql.authentikProxy.fallbackHost }}:{{ .Values.psql.authentikProxy.fallbackPort }} check{{ if .Values.psql.authentikProxy.fallbackTLS }} ssl verify none sni str({{ .Values.psql.authentikProxy.fallbackServerName }}){{ end }} backup
 {{- if .Values.psql.authentikDatabaseProxy.enabled }}
 
     frontend authentik-database
