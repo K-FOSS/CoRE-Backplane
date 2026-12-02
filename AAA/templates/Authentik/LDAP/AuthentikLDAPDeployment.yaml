@@ -69,12 +69,7 @@ spec:
             timeoutSeconds: 5
 
           resources:
-            requests:
-              cpu: '250m'
-              memory: '512Mi'
-            limits:
-              cpu: '1'
-              memory: '1Gi'
+            {{- toYaml .Values.authentik.ldap.server.resources | nindent 12 }}
 
           env:
             - name: AUTHENTIK_WEB__BASE_URL
@@ -83,6 +78,10 @@ spec:
               value: 'false'
             - name: AUTHENTIK_ERROR_REPORTING__ENABLED
               value: 'false'
+            - name: AUTHENTIK_WEB__WORKERS
+              value: '4'
+            - name: AUTHENTIK_WEB__THREADS
+              value: '4'
             - name: AUTHENTIK_LISTEN__HTTP
               value: '0.0.0.0:9000'
             - name: AUTHENTIK_LISTEN__HTTPS
