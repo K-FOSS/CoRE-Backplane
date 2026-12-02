@@ -24,15 +24,16 @@ postgres-operator:
     enable_persistent_volume_claim_deletion: false
     enable_readiness_probe: true
     enable_secrets_deletion: false
+    pod_antiaffinity_preferred_during_scheduling: true
     inherited_labels:
       - 'wan-mode'
       - 'lan-mode'
       - 'argocd.argoproj.io/instance'
     pod_environment_configmap: 'core-prod/psql-ops-override'
     pod_management_policy: 'parallel'
-    # Keep PostgreSQL pods alive for five minutes after termination begins so
-    # Patroni/Spilo can complete its shutdown path before Kubernetes force kills.
-    pod_terminate_grace_period: '5m'
+    # Give Patroni/Spilo 30 seconds to complete graceful shutdown before
+    # Kubernetes force kills the PostgreSQL pod.
+    pod_terminate_grace_period: '30s'
     spilo_runasuser: 101
     spilo_runasgroup: 103
     spilo_fsgroup: 103

@@ -46,8 +46,8 @@ psql:
   tolerations: []
 
   # Pod-local /etc/hosts overrides for the global PostgreSQL cluster. The
-  # Zalando CRD does not expose Kubernetes hostAliases, so these are written
-  # by the existing shutdown-delay init container before PostgreSQL starts.
+  # Zalando CRD does not expose Kubernetes hostAliases, so the chart mounts a
+  # ConfigMap-backed hosts file when this list is non-empty.
   dnsOverrides: []
 
   # Zalando Postgres Operator maintenance windows are evaluated in UTC.
@@ -96,6 +96,19 @@ psql:
       limits:
         cpu: '512m'
         memory: '512Mi'
+
+  # Authentik server sidecar for the global PostgreSQL LDAP outpost. It uses
+  # the operator-shared PostgreSQL Unix socket instead of the network Service.
+  authentikSidecar:
+    enabled: true
+    image: 'ghcr.io/goauthentik/server:2026.8.7'
+    resources:
+      requests:
+        cpu: '250m'
+        memory: '512Mi'
+      limits:
+        cpu: '1'
+        memory: '1Gi'
 
   secretStore:
     - name: mainvault-core

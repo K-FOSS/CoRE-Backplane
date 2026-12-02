@@ -48,6 +48,7 @@ spec:
         protocol_providers = [authentik_provider_ldap.psql.id]
         config = jsonencode({
           refresh_interval = "minutes=30"
+          authentik_host = "{{ trimSuffix "/" .Values.tenant.authentikHost }}/"
           log_level = "trace"
         })
       }
@@ -55,7 +56,7 @@ spec:
       data "http" "outpost_token" {
         depends_on = [authentik_outpost.psql]
 
-        url    = "https://idp.mylogin.space/api/v3/core/tokens/ak-outpost-${authentik_outpost.psql.id}-api/view_key/"
+        url    = "{{ trimSuffix "/" .Values.tenant.authentikHost }}/api/v3/core/tokens/ak-outpost-${authentik_outpost.psql.id}-api/view_key/"
         method = "GET"
 
         request_headers = {
