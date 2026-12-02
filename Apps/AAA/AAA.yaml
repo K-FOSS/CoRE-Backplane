@@ -395,6 +395,27 @@ spec:
                       group: apps
                       version: v1
                       kind: Deployment
+                      labelSelector: 'app.kubernetes.io/name=authentik,app.kubernetes.io/component=server'
+                    patch: |-
+                      apiVersion: apps/v1
+                      kind: Deployment
+                      metadata:
+                        name: unused
+                      spec:
+                        template:
+                          spec:
+                            topologySpreadConstraints:
+                              - maxSkew: 2
+                                topologyKey: 'kubernetes.io/hostname'
+                                whenUnsatisfiable: 'ScheduleAnyway'
+                                labelSelector:
+                                  matchLabels:
+                                    app.kubernetes.io/component: 'server'
+                                    app.kubernetes.io/name: 'authentik'
+                  - target:
+                      group: apps
+                      version: v1
+                      kind: Deployment
                       labelSelector: 'app.kubernetes.io/name=myloginspace-ldap'
                     patch: |-
                       apiVersion: apps/v1
@@ -475,6 +496,14 @@ spec:
                                     value: 'false'
                                   - name: AUTHENTIK_POSTGRESQL__CONN_MAX_AGE
                                     value: '60'
+                            topologySpreadConstraints:
+                              - maxSkew: 2
+                                topologyKey: 'kubernetes.io/hostname'
+                                whenUnsatisfiable: 'ScheduleAnyway'
+                                labelSelector:
+                                  matchLabels:
+                                    app.kubernetes.io/component: 'server'
+                                    app.kubernetes.io/name: 'authentik'
                   - target:
                       group: apps
                       version: v1
