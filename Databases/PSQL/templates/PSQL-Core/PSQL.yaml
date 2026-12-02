@@ -120,13 +120,6 @@ spec:
         - name: authentik-http
           containerPort: 9000
           protocol: 'TCP'
-      readinessProbe:
-        httpGet:
-          path: /-/health/ready/
-          port: authentik-http
-        initialDelaySeconds: 30
-        periodSeconds: 10
-        timeoutSeconds: 5
       resources:
         {{- toYaml .Values.psql.authentikSidecar.resources | nindent 8 }}
       env:
