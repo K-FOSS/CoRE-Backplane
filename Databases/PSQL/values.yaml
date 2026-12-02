@@ -97,6 +97,10 @@ psql:
         cpu: '512m'
         memory: '512Mi'
 
+  # LDAP client port for the global PostgreSQL cluster. Home1 overrides this
+  # to the pod-local Authentik LDAPS listener on 6636.
+  ldapPort: 636
+
   # Authentik server sidecar for the global PostgreSQL LDAP outpost. It uses
   # the operator-shared PostgreSQL Unix socket instead of the network Service.
   authentikSidecar:
@@ -238,8 +242,8 @@ region: yxl
 #
 ldap:
   server: ldap-home1.mylogin.space
-  port: 3389
-  tls: false
+  port: 636
+  tls: true
   baseDN: ou=users,dc=ldap,dc=mylogin,dc=space
   bindDN: cn=<path:CORE0_SITE1/data/PSQL/LDAP#Username>,ou=users,dc=ldap,dc=mylogin,dc=space
   searchAttribute: cn
