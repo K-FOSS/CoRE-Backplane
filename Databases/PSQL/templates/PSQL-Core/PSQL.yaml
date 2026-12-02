@@ -158,6 +158,8 @@ spec:
           value: 'false'
         - name: AUTHENTIK_ERROR_REPORTING__ENABLED
           value: 'false'
+        - name: AUTHENTIK_LISTEN__METRICS
+          value: ''
         - name: AUTHENTIK_LISTEN__HTTP
           value: '0.0.0.0:9000'
         - name: AUTHENTIK_LISTEN__HTTPS
@@ -405,9 +407,6 @@ spec:
         - name: ldaps
           containerPort: 6636
           protocol: TCP
-        - name: metrics
-          containerPort: 9300
-          protocol: TCP
       resources:
         {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
       env:
@@ -420,6 +419,8 @@ spec:
               key: outpost_token
         - name: AUTHENTIK_INSECURE
           value: 'true'
+        - name: AUTHENTIK_LISTEN__METRICS
+          value: ''
   {{- end }}
 
   {{- with .Values.psql.maintenanceWindows }}
