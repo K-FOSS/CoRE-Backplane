@@ -105,6 +105,36 @@ spec:
         - '/bin/sh'
         - '-c'
         - |-
+          python -c '
+          import http.server
+          import psycopg
+          from http import HTTPStatus
+
+          class PrimaryHandler(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  if self.path != "/primary":
+                      self.send_error(HTTPStatus.NOT_FOUND)
+                      return
+                  try:
+                      with psycopg.connect(
+                          host="/var/run/postgresql",
+                          dbname="postgres",
+                          user="postgres",
+                          connect_timeout=2,
+                      ) as connection:
+                          with connection.cursor() as cursor:
+                              cursor.execute("SELECT NOT pg_is_in_recovery()")
+                              primary = bool(cursor.fetchone()[0])
+                  except Exception:
+                      primary = False
+                  self.send_response(HTTPStatus.OK if primary else HTTPStatus.SERVICE_UNAVAILABLE)
+                  self.end_headers()
+
+              def log_message(self, format, *args):
+                  return
+
+          http.server.ThreadingHTTPServer(("127.0.0.1", {{ .Values.psql.authentikDatabaseProxy.primaryCheckPort }}), PrimaryHandler).serve_forever()
+          ' &
           until python -c '
           import os
           import sys
@@ -189,13 +219,6 @@ spec:
         - name: authentik-proxy
           containerPort: {{ .Values.psql.authentikProxy.port }}
           protocol: 'TCP'
-      readinessProbe:
-        httpGet:
-          path: '/-/health/ready/'
-          port: authentik-proxy
-          scheme: 'HTTP'
-        periodSeconds: 5
-        timeoutSeconds: 3
       resources:
         {{- toYaml .Values.psql.authentikProxy.resources | nindent 8 }}
     {{- end }}

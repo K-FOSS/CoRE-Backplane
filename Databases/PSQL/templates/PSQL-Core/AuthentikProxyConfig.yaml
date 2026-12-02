@@ -35,7 +35,13 @@ data:
     backend authentik-database-backends
       mode tcp
       option tcp-check
-      server local unix@{{ .Values.psql.authentikDatabaseProxy.localSocket }} check inter 2s fall 3 rise 2
+      server local unix@{{ .Values.psql.authentikDatabaseProxy.localSocket }} no-check track authentik-database-primary-health/local-primary-check
       server primary {{ .Values.psql.authentikDatabaseProxy.primaryHost }}.{{ .Release.Namespace }}.svc.{{ .Values.cluster.domain }}:{{ .Values.psql.authentikDatabaseProxy.primaryPort }} check inter 2s fall 3 rise 2 backup
+
+    backend authentik-database-primary-health
+      mode http
+      option httpchk GET /primary
+      http-check expect status 200
+      server local-primary-check 127.0.0.1:{{ .Values.psql.authentikDatabaseProxy.primaryCheckPort }} check inter 2s fall 3 rise 2
 {{- end }}
 {{- end }}
