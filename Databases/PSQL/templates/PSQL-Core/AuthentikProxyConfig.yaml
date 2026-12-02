@@ -20,7 +20,8 @@ data:
       default_backend authentik-backends
 
     backend authentik-backends
-      option httpchk GET /-/health/ready/
+      option httpchk
+      http-check send meth GET uri /-/health/ready/ ver HTTP/1.1 hdr Host {{ .Values.psql.authentikProxy.fallbackServerName }}
       http-check expect status 200
       http-request set-header Host {{ .Values.psql.authentikProxy.fallbackServerName }}
       server local 127.0.0.1:9000 check inter 2s fall 3 rise 2
