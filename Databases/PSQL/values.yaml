@@ -106,24 +106,31 @@ psql:
   authentikSidecar:
     enabled: true
     image: 'ghcr.io/goauthentik/server:2026.8.7'
+    webWorkers: 2
+    webThreads: 4
+    workerProcesses: 2
+    workerThreads: 4
     resources:
       requests:
-        cpu: '250m'
-        memory: '512Mi'
-      limits:
-        cpu: '1'
+        cpu: '500m'
         memory: '1Gi'
+      limits:
+        cpu: '2'
+        memory: '2Gi'
 
   # Local-first proxy for Authentik API traffic from the global LDAP outpost.
   # The load-balancer endpoint is used only while the local server is unhealthy.
   authentikProxy:
     enabled: true
     image: 'docker.io/library/haproxy:3.2.4-alpine@sha256:436a5691e6fd563ca4090e351048fda1066bec93b595cc8eaf26988c65eb1152'
+    maxConnections: 1024
     port: 9001
     fallbackHost: 'idp.mylogin.space'
     fallbackPort: 80
     fallbackTLS: false
     fallbackServerName: 'idp.mylogin.space'
+    checkInterval: '10s'
+    checkTimeout: '5s'
     resources:
       requests:
         cpu: '10m'

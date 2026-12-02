@@ -75,9 +75,6 @@ spec:
         - name: ldaps
           containerPort: 6636
           protocol: TCP
-        - name: metrics
-          containerPort: 9300
-          protocol: TCP
       resources:
         {{- toYaml .Values.psql.ldapSidecar.resources | nindent 8 }}
       env:
@@ -90,6 +87,8 @@ spec:
               key: outpost_token
         - name: AUTHENTIK_INSECURE
           value: 'false'
+        - name: AUTHENTIK_LISTEN__METRICS
+          value: ''
   {{- end }}
 
   numberOfInstances: 3

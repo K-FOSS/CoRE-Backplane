@@ -35,11 +35,12 @@ spec:
         - |-
           cat > /tmp/haproxy.cfg <<'HAPROXY_CONFIG'
           global
-            maxconn 128
+            maxconn {{ .Values.psql.authentikProxy.maxConnections }}
 
           defaults
             mode http
             timeout connect 3s
+            timeout check {{ .Values.psql.authentikProxy.checkTimeout }}
             timeout client 60s
             timeout server 60s
             option http-keep-alive
@@ -53,8 +54,8 @@ spec:
             http-check send meth GET uri /-/health/ready/ ver HTTP/1.1 hdr Host {{ .Values.psql.authentikProxy.fallbackServerName }}
             http-check expect status 200
             http-request set-header Host {{ .Values.psql.authentikProxy.fallbackServerName }}
-            server local 127.0.0.1:9000 check inter 2s fall 3 rise 2
-            server fallback {{ .Values.psql.authentikProxy.fallbackHost }}:{{ .Values.psql.authentikProxy.fallbackPort }} check{{ if .Values.psql.authentikProxy.fallbackTLS }} ssl verify none sni str({{ .Values.psql.authentikProxy.fallbackServerName }}){{ end }} backup
+            server local 127.0.0.1:9000 check inter {{ .Values.psql.authentikProxy.checkInterval }} fall 3 rise 2
+            server fallback {{ .Values.psql.authentikProxy.fallbackHost }}:{{ .Values.psql.authentikProxy.fallbackPort }} check inter {{ .Values.psql.authentikProxy.checkInterval }}{{ if .Values.psql.authentikProxy.fallbackTLS }} ssl verify none sni str({{ .Values.psql.authentikProxy.fallbackServerName }}){{ end }} backup
           {{- if .Values.psql.authentikDatabaseProxy.enabled }}
 
           frontend authentik-database
@@ -158,6 +159,14 @@ spec:
           value: 'false'
         - name: AUTHENTIK_ERROR_REPORTING__ENABLED
           value: 'false'
+        - name: AUTHENTIK_WEB__WORKERS
+          value: '{{ .Values.psql.authentikSidecar.webWorkers }}'
+        - name: AUTHENTIK_WEB__THREADS
+          value: '{{ .Values.psql.authentikSidecar.webThreads }}'
+        - name: AUTHENTIK_WORKER__PROCESSES
+          value: '{{ .Values.psql.authentikSidecar.workerProcesses }}'
+        - name: AUTHENTIK_WORKER__THREADS
+          value: '{{ .Values.psql.authentikSidecar.workerThreads }}'
         - name: AUTHENTIK_LISTEN__METRICS
           value: ''
         - name: AUTHENTIK_LISTEN__HTTP
