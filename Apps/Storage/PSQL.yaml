@@ -49,6 +49,7 @@ spec:
                                   memory: '8Gi'
                               forgejoPodCIDR: '172.20.48.0/21'
                               ldapServer: 'ldap-dc1.mylogin.space'
+                              authentikCoreLoadBalancerIP: ''
 
                               pooler:
                                 resources:
@@ -86,6 +87,7 @@ spec:
                                   memory: '8Gi'
                               forgejoPodCIDR: '172.20.48.0/21'
                               ldapServer: 'ldap-dc1-talos.mylogin.space'
+                              authentikCoreLoadBalancerIP: '10.1.1.77'
 
                               pooler:
                                 resources:
@@ -123,6 +125,7 @@ spec:
                                   memory: '8Gi'
                               forgejoPodCIDR: '172.20.56.0/21'
                               ldapServer: 'ldap-home1.mylogin.space'
+                              authentikCoreLoadBalancerIP: '10.1.1.77'
 
                               pooler:
                                 resources:
@@ -229,12 +232,21 @@ spec:
                   localVolumeSize: '{{ .values.localPsqlVolumeSize }}'
                   shutdownDelaySeconds: 30
                   shutdownDelayImage: 'docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4'
-                  {{ if eq .values.ldapServer "ldap-home1.mylogin.space" }}
                   dnsOverrides:
                     - ip: '127.0.0.1'
                       hostnames:
+                        - 'authentik-core'
+                    {{ if ne .values.authentikCoreLoadBalancerIP "" }}
+                    - ip: '{{ .values.authentikCoreLoadBalancerIP }}'
+                      hostnames:
+                        - 'authentik-core'
+                        - 'idp.{{ .values.tenantDomain }}'
+                    {{ end }}
+                    {{ if eq .values.ldapServer "ldap-home1.mylogin.space" }}
+                    - ip: '127.0.0.1'
+                      hostnames:
                         - 'ldap-home1.mylogin.space'
-                  {{ end }}
+                    {{ end }}
                   standbyHost: 'psql-int.{{ $hub.name }}.{{ $hub.values.datacenter }}.{{ $hub.values.region }}.mylogin.space'
                   resources:
                     {{- toYaml .values.globalPsqlResources | nindent 20 }}
