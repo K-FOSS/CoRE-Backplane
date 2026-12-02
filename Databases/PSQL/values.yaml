@@ -94,8 +94,8 @@ psql:
         cpu: '25m'
         memory: '128Mi'
       limits:
-        cpu: '512m'
-        memory: '512Mi'
+        cpu: '1'
+        memory: '1Gi'
 
   # LDAP client port for the global PostgreSQL cluster. Home1 overrides this
   # to the pod-local Authentik LDAP listener on 3389.
@@ -109,15 +109,15 @@ psql:
     directPostgresHost: 'psql-int.mylogin.space'
     directPostgresPort: 5432
     postgresConnectionMaxAge: 60
-    webWorkers: 2
+    webWorkers: 4
     webThreads: 4
     resources:
       requests:
-        cpu: '500m'
-        memory: '1Gi'
-      limits:
-        cpu: '2'
+        cpu: '1'
         memory: '2Gi'
+      limits:
+        cpu: '4'
+        memory: '4Gi'
 
   # Local-first proxy for Authentik API traffic from the global LDAP outpost.
   # The load-balancer endpoint is used only while the local server is unhealthy.
