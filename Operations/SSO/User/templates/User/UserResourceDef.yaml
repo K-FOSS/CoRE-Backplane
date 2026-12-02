@@ -68,6 +68,10 @@ spec:
     - S3AccessKey
     - S3SecretKey
 
+    # Optional OIDC machine identity.
+    - oidcClientId
+    - oidcClientSecret
+
   versions:
     - name: v1alpha1
       served: true
@@ -91,6 +95,44 @@ spec:
                 serviceAccount:
                   type: boolean
                   default: true
+
+                provider:
+                  type: object
+                  description: 'Identity provider selection for this User claim'
+                  properties:
+                    type:
+                      type: string
+                      default: 'authentik'
+                      minLength: 1
+
+                oidc:
+                  type: object
+                  description: 'Optional OAuth2 machine identity for this User claim'
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: false
+                    clientId:
+                      type: string
+                      minLength: 1
+                    applicationSlug:
+                      type: string
+                      minLength: 1
+                    writeCredentialsSecretRef:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                          minLength: 1
+                        namespace:
+                          type: string
+                          minLength: 1
+                      required:
+                        - name
+                        - namespace
+                  x-kubernetes-validations:
+                    - rule: '!self.enabled || has(self.writeCredentialsSecretRef)'
+                      message: 'writeCredentialsSecretRef is required when OIDC is enabled'
 
                 psql:
                   type: object
