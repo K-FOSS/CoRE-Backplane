@@ -352,6 +352,13 @@ spec:
                       distributor.ring.instance-id: '{{ .values.clusterName }}-mimir-{{ .values.tenant }}-distributor-$(HOSTNAME)'
                     podAnnotations:
                       core.mylogin.space/config-revision: '5018cce4b'
+                    podDisruptionBudget:
+                      maxUnavailable: 0
+                    strategy:
+                      type: RollingUpdate
+                      rollingUpdate:
+                        maxUnavailable: 0
+                        maxSurge: 1
                     {{- if .values.mimirAvoidHpc3 }}
                     affinity:
                       nodeAffinity:
@@ -374,6 +381,9 @@ spec:
                     extraArgs:
                       ingester.ring.instance-id: '{{ .values.clusterName }}-mimir-{{ .values.tenant }}-ingester-$(HOSTNAME)'
                       ingester.ring.tokens-file-path: '/data/tokens-{{ .values.clusterName }}-mimir-{{ .values.tenant }}-ingester-$(HOSTNAME)'
+                    podDisruptionBudget:
+                      maxUnavailable: 0
+                    podManagementPolicy: Parallel
                     topologySpreadConstraints:
                       maxSkew: 1
                       topologyKey: 'kubernetes.io/hostname'
@@ -426,7 +436,7 @@ spec:
                                   values: ['hpc3']
                     {{- end }}
                     podDisruptionBudget:
-                      maxUnavailable: 1
+                      maxUnavailable: 0
                     strategy:
                       type: RollingUpdate
                       rollingUpdate:
@@ -445,7 +455,7 @@ spec:
                       limits:
                         memory: '2Gi'
                     podDisruptionBudget:
-                      maxUnavailable: 1
+                      maxUnavailable: 0
                     strategy:
                       type: RollingUpdate
                       rollingUpdate:
@@ -466,7 +476,7 @@ spec:
                     extraArgs:
                       query-scheduler.ring.instance-id: '{{ .values.clusterName }}-mimir-{{ .values.tenant }}-query-scheduler-$(HOSTNAME)'
                     podDisruptionBudget:
-                      maxUnavailable: 1
+                      maxUnavailable: 0
                     strategy:
                       type: RollingUpdate
                       rollingUpdate:
@@ -486,6 +496,9 @@ spec:
                         memory: '512Mi'
                     extraArgs:
                       store-gateway.sharding-ring.instance-id: '{{ .values.clusterName }}-mimir-{{ .values.tenant }}-store-gateway-$(HOSTNAME)'
+                    podDisruptionBudget:
+                      maxUnavailable: 0
+                    podManagementPolicy: Parallel
                     zoneAwareReplication:
                       enabled: false
                     persistentVolume:
@@ -612,7 +625,10 @@ spec:
                           replication_factor: 1
                           zone_awareness_enabled: true
                           instance_availability_zone: '{{ .values.region }}'
-                          unregister_on_shutdown: {{ if eq .values.region "yvr" }}true{{ else }}false{{ end }}
+                          # Remove a terminating ingester from the ring before
+                          # shutdown so rollouts do not leave an unhealthy
+                          # member behind while the replacement joins.
+                          unregister_on_shutdown: true
                       distributor:
                         remote_timeout: '30s'
                         ring:
@@ -635,6 +651,10 @@ spec:
                         sharding_ring:
                           instance_availability_zone: '{{ .values.region }}'
                           zone_awareness_enabled: true
+                          # Remove a terminating store-gateway from the ring
+                          # before shutdown so replacements do not inherit a
+                          # stale unhealthy member.
+                          unregister_on_shutdown: true
                       ruler:
                         rule_path: /data
                       alertmanager:
