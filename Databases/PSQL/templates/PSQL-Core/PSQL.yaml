@@ -183,8 +183,8 @@ spec:
       - host all          DlzcnePHKR 0.0.0.0/0 md5
       - host all          N9zANOau1E 0.0.0.0/0 md5
       - host all          ns-core-{{ .Values.region }}-{{ .Values.datacenter }} 0.0.0.0/0 md5
-      - host all          all        ::/0 ldap ldapserver=localhost ldapport={{ .Values.psql.ldapSidecar.ldapPort }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}"
-      - host all          all        0.0.0.0/0 ldap ldapserver=localhost ldapport={{ .Values.psql.ldapSidecar.ldapPort }} ldapbasedn="{{ .Values.ldap.baseDN }}" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>" ldapsearchattribute="{{ .Values.ldap.searchAttribute }}"
+      - host all          all        ::/0 ldap ldapurl="ldap://{{ .Values.ldap.server }}:{{ .Values.ldap.port }}/{{ .Values.ldap.baseDN }}?{{ .Values.ldap.searchAttribute }}?sub" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>"
+      - host all          all        0.0.0.0/0 ldap ldapurl="ldap://{{ .Values.ldap.server }}:{{ .Values.ldap.port }}/{{ .Values.ldap.baseDN }}?{{ .Values.ldap.searchAttribute }}?sub" ldapbinddn="{{ .Values.ldap.bindDN }}" ldapbindpasswd="<path:CORE0_SITE1/data/PSQL/LDAP#Password>"
 
     ttl: 30
 
