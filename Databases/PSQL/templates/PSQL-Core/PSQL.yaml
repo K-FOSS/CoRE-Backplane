@@ -33,21 +33,7 @@ spec:
         - -c
       args:
         - |-
-          printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' > /etc/hosts
-          printf '%s %s\n' "${POD_IP}" "${POD_NAME}" >> /etc/hosts
-          {{- range .Values.psql.dnsOverrides }}
-          printf '%s %s\n' '{{ .ip }}' '{{ join " " .hostnames }}' >> /etc/hosts
-          {{- end }}
           while :; do sleep 3600; done
-      env:
-        - name: POD_IP
-          valueFrom:
-            fieldRef:
-              fieldPath: status.podIP
-        - name: POD_NAME
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.name
       restartPolicy: Always
       lifecycle:
         preStop:
@@ -61,10 +47,12 @@ spec:
   additionalVolumes:
     - name: 'pod-hosts'
       mountPath: '/etc/hosts'
+      subPath: 'hosts'
       targetContainers:
         - 'all'
       volumeSource:
-        emptyDir: {}
+        configMap:
+          name: 'psql-main-hosts'
   {{- end }}
 
   {{- if $exporter.enabled }}

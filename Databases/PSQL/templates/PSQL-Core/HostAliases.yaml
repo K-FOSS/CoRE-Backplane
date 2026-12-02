@@ -1,0 +1,13 @@
+{{- if .Values.psql.dnsOverrides }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: 'psql-main-hosts'
+data:
+  hosts: |-
+    127.0.0.1 localhost
+    ::1 localhost ip6-localhost ip6-loopback
+    {{- range .Values.psql.dnsOverrides }}
+    {{ .ip }} {{ join " " .hostnames }}
+    {{- end }}
+{{- end }}
