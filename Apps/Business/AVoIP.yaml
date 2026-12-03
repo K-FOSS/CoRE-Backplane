@@ -492,6 +492,15 @@ spec:
 
                 flowrouteSMS:
                   enabled: {{ or (eq .values.clusterName "core-home1-talos-prod") (eq .values.clusterName "core-dc1-talos-prod") }}
+                  telemetry:
+                    enabled: true
+                    serviceName: 'core-avoip'
+                    endpoint: 'http://core-collectors-alloy-otlp.core-{{ .values.environment }}.svc.{{ .values.clusterDomain }}:4318'
+                    protocol: 'http/protobuf'
+                    tracesExporter: 'otlp'
+                    sampler: 'parentbased_traceidratio'
+                    samplerArg: '0.1'
+                    propagators: 'tracecontext'
                   {{- if eq .values.region "yxl" }}
                   # The YXL pooler fronts the global PostgreSQL cluster and
                   # presents a certificate for this site-specific DNS name.
