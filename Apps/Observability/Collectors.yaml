@@ -74,6 +74,7 @@ spec:
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
                 zone: '{{ index .metadata.labels "topology.kubernetes.io/zone" }}'
                 datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
+                crossplanens: '{{ index .metadata.labels "mylogin.space/crossplanens" }}'
 
   syncPolicy:
     preserveResourcesOnDeletion: true
@@ -100,7 +101,7 @@ spec:
 
       source:
         path: Observability/Collectors
-        repoURL: 'https://slop.writemy.codes/CoRE/CoRE-Backplane.git'
+        repoURL: 'https://writemy.codes/CoRE/CoRE-Backplane.git'
         targetRevision: HEAD
 
         plugin:
@@ -108,6 +109,12 @@ spec:
           env:
             - name: LOVELY_HELM_MERGE
               value: |-
+                identity:
+                  enabled: true
+                  clusterName: '{{ .values.clusterName }}'
+
+                crossplaneNamespace: '{{ .values.crossplanens }}'
+
                 alloy:
                   destinations:
                     {{- if .values.loki.globalService.enabled }}
