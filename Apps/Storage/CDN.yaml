@@ -87,6 +87,13 @@ spec:
                 slo:
                   enabled: {{ .sloEnabled }}
 
+                k8gb:
+                  enabled: true
+                  hostname: 'idle-game'
+                  domain: 'gslb.mylogin.space'
+                  strategy: 'roundRobin'
+                  dnsTtlSeconds: 30
+
                 idle:
                   fullnameOverride: 'cdn-{{ .site }}'
                   existingSecret: 'cdn-{{ .site }}'
@@ -101,6 +108,19 @@ spec:
                           bucket:
                             name: '{{ .bucket }}'
                             s3Endpoint: 'https://s3.{{ .clusterName }}.{{ .datacenter }}.{{ .region }}.mylogin.space'
+
+            - name: LOVELY_KUSTOMIZE_MERGE
+              value: |-
+                patches:
+                  - target:
+                      group: 'apps'
+                      version: 'v1'
+                      kind: 'Deployment'
+                      labelSelector: 'app.kubernetes.io/name=idle'
+                    patch: |-
+                      - op: 'add'
+                        path: '/spec/revisionHistoryLimit'
+                        value: 3
       destination:
         name: '{{ .clusterName }}'
         namespace: core-{{ .environment }}

@@ -1,7 +1,9 @@
 # Storage CDN chart
 
-This chart exposes selected S3 buckets through HTTP using the
-[`s3-proxy` chart and source](https://github.com/oxyno-zeta/s3-proxy),
+This chart exposes selected S3 buckets through HTTP using the pinned
+[`s3-proxy` 2.29.0 chart](https://github.com/oxyno-zeta/helm-charts-v2/releases/tag/s3-proxy-2.29.0)
+and its 5.3.0 application image from the
+[`s3-proxy` source](https://github.com/oxyno-zeta/s3-proxy),
 whose application configuration is documented in the
 [`s3-proxy` documentation](https://oxyno-zeta.github.io/s3-proxy/). It is owned
 by [`Apps/Storage/CDN.yaml`](../../Apps/Storage/CDN.yaml).
@@ -29,10 +31,21 @@ endpoints while any are available, then fails over to healthy endpoints from
 the other cluster. EndpointSlice synchronization remains enabled because the
 Gateway implementation consumes the Service through Kubernetes discovery.
 
+The Idle CDN also renders a K8GB-backed health route at
+`idle-game.gslb.mylogin.space`. Its `Gslb` resource publishes the existing
+`idle.snd.fyi` hostname with round-robin DNS and a 30-second TTL, while each
+route uses the local `cdn-idle` Service. See the [K8GB resource reference](https://www.k8gb.io/latest/resource_ref/)
+and [Gateway API HTTPRoute guide](https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/).
+
 The SLO is rendered only when `slo.enabled` is `true`; it is enabled for
 `core-home1-talos-prod` and disabled for `core-dc1-talos-prod`. The dependency
 alias remains `idle`, while `fullnameOverride` gives each rendered proxy a
 site-specific name.
+
+The generated `idle` CDN Deployment is patched to retain only three old
+ReplicaSets through the [Kubernetes Deployment revision history
+setting](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#revision-history).
+The Argo CD Application itself also retains three application revisions.
 
 Dependencies include reachable S3 endpoints, bucket users/policies,
 [External Secrets](https://external-secrets.io/latest/api/externalsecret/),
