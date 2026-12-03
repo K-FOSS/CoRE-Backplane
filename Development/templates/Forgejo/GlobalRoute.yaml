@@ -1,0 +1,51 @@
+{{- if and .Values.forgejo.enabled .Values.forgejo.httpRoute.enabled .Values.forgejo.globalHttpRoute.enabled .Values.forgejo.globalHttpRoute.k8gb.enabled }}
+{{- $hostname := required "forgejo.globalHttpRoute.hostname is required when the global route is enabled" .Values.forgejo.globalHttpRoute.hostname }}
+{{- $k8gbHostname := printf "forge.%s" .Values.forgejo.globalHttpRoute.k8gb.domain }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: 'forgejo-global-k8gb'
+  labels:
+    wan-mode: 'public'
+    lan-mode: 'private'
+  annotations:
+    external-dns.kubernetes.io/hostname: {{ $k8gbHostname | squote }}
+    external-dns.alpha.kubernetes.io/hostname: {{ $k8gbHostname | squote }}
+spec:
+  parentRefs:
+{{ toYaml .Values.forgejo.httpRoute.parentRefs | indent 4 }}
+  hostnames:
+    - {{ $k8gbHostname | squote }}
+  rules:
+    - matches:
+        - path:
+            type: 'PathPrefix'
+            value: '/'
+      backendRefs:
+        - group: ''
+          kind: 'Service'
+          name: '{{ .Values.forgejo.fullnameOverride }}-http'
+          port: {{ .Values.forgejo.httpRoute.port }}
+          weight: 1
+      timeouts:
+        request: '1800s'
+        backendRequest: '1800s'
+---
+apiVersion: k8gb.io/v1beta1
+kind: Gslb
+metadata:
+  name: 'forgejo-global'
+  annotations:
+    k8gb.io/hostname: {{ $hostname | squote }}
+spec:
+  resourceRef:
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    name: 'forgejo-global-k8gb'
+  strategy:
+    type: {{ .Values.forgejo.globalHttpRoute.k8gb.strategy | squote }}
+{{- if eq .Values.forgejo.globalHttpRoute.k8gb.strategy "failover" }}
+    primaryGeoTag: {{ .Values.forgejo.globalHttpRoute.k8gb.primaryGeoTag | squote }}
+{{- end }}
+    dnsTtlSeconds: {{ .Values.forgejo.globalHttpRoute.k8gb.dnsTtlSeconds }}
+{{- end }}
