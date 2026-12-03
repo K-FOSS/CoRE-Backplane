@@ -345,7 +345,7 @@ spec:
 
                   globalHttpRoute:
                     enabled: true
-                    hostname: 'writemy.codes'
+                    hostname: '{{ .values.domain }}'
                     k8gb:
                       enabled: true
                       domain: 'gslb.mylogin.space'
@@ -404,9 +404,9 @@ spec:
                         MINIO_USE_SSL: false
                     {{- end }}
                       server:
-                        DOMAIN: '{{ if eq .values.region "yvr" }}{{ .values.forgejo.globalHttpRoute.hostname }}{{ else }}{{ .values.forgejo.hostname }}{{ end }}'
-                        ROOT_URL: 'https://{{ if eq .values.region "yvr" }}{{ .values.forgejo.globalHttpRoute.hostname }}{{ else }}{{ .values.forgejo.hostname }}{{ end }}/'
-                        SSH_DOMAIN: '{{ if eq .values.region "yvr" }}{{ .values.forgejo.globalHttpRoute.hostname }}{{ else }}{{ .values.forgejo.hostname }}{{ end }}'
+                        DOMAIN: '{{ if eq .values.region "yvr" }}{{ .values.domain }}{{ else }}{{ .values.forgejo.hostname }}{{ end }}'
+                        ROOT_URL: 'https://{{ if eq .values.region "yvr" }}{{ .values.domain }}{{ else }}{{ .values.forgejo.hostname }}{{ end }}/'
+                        SSH_DOMAIN: '{{ if eq .values.region "yvr" }}{{ .values.domain }}{{ else }}{{ .values.forgejo.hostname }}{{ end }}'
                         DISABLE_SSH: true
                         START_SSH_SERVER: false
 
