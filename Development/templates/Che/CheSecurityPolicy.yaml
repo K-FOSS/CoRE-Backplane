@@ -1,0 +1,59 @@
+{{- if .Values.che.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: 'che-oidc'
+  namespace: 'eclipse-che'
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+
+spec:
+  targetRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: HTTPRoute
+      name: 'che'
+
+  oidc:
+    provider:
+      issuer: 'https://idp.mylogin.space/application/o/che/'
+    scopes:
+      - 'openid'
+      - 'profile'
+      - 'email'
+      - 'offline_access'
+    clientID: <path:CORE0_SITE1/data/IDE/Che/Authentik#ClientID>
+    clientSecret:
+      name: 'che-envoy-oidc'
+    forwardAccessToken: true
+    refreshToken: true
+    redirectURL: 'https://ide.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.{{ .Values.domain }}/api/oauth/callback'
+    logoutPath: '/logout'
+    cookieConfig:
+      sameSite: 'Lax'
+    cookieNames:
+      suffix: 'che-envoy'
+
+  cors:
+    allowOrigins:
+      - 'https://ide.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.{{ .Values.domain }}'
+    allowMethods:
+      - 'GET'
+      - 'HEAD'
+      - 'POST'
+      - 'PUT'
+      - 'PATCH'
+      - 'DELETE'
+      - 'OPTIONS'
+    allowHeaders:
+      - 'accept'
+      - 'authorization'
+      - 'content-type'
+      - 'origin'
+      - 'x-requested-with'
+    exposeHeaders:
+      - 'content-length'
+      - 'content-range'
+      - 'etag'
+    maxAge: '600s'
+    allowCredentials: true
+{{- end }}

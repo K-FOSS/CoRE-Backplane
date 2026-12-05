@@ -15,11 +15,12 @@ spec:
         containers:
           - name: che
             resources:
-              limits:
-                memory: 4Gi
               request:
-                cpu: '256m'
-                memory: '512Mi'
+                cpu: '250m'
+                memory: '1Gi'
+              limits:
+                cpu: '1'
+                memory: '2Gi'
           
       debug: false
       logLevel: INFO
@@ -34,10 +35,10 @@ spec:
           - name: che-dashboard
             resources:
               request:
-                cpu: '16m'
-                memory: '32Mi'
+                cpu: '25m'
+                memory: '128Mi'
               limits:
-                cpu: '256m'
+                cpu: '100m'
                 memory: '256Mi'
 
     devfileRegistry:
@@ -147,15 +148,49 @@ spec:
               env:
                 - name: OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST
                   value: 'true'
+                # Envoy Gateway forwards the existing Che OIDC access token as
+                # Authorization. Let this existing proxy validate that token
+                # instead of starting a second browser login flow.
+                - name: OAUTH2_PROXY_SKIP_JWT_BEARER_TOKENS
+                  value: 'true'
                 - name: OAUTH2_PROXY_BACKEND_LOGOUT_URL
                   value: https://idp.mylogin.space/application/o/che/end-session/
 
             - name: gateway
               resources:
                 request:
-                  cpu: '16m'
+                  cpu: '25m'
+                  memory: '128Mi'
                 limits:
-                  cpu: '256m'
+                  cpu: '250m'
+                  memory: '384Mi'
+
+            - name: configbump
+              resources:
+                request:
+                  cpu: '25m'
+                  memory: '32Mi'
+                limits:
+                  cpu: '100m'
+                  memory: '128Mi'
+
+            - name: oauth-proxy
+              resources:
+                request:
+                  cpu: '25m'
+                  memory: '32Mi'
+                limits:
+                  cpu: '100m'
+                  memory: '128Mi'
+
+            - name: kube-rbac-proxy
+              resources:
+                request:
+                  cpu: '50m'
+                  memory: '64Mi'
+                limits:
+                  cpu: '150m'
+                  memory: '128Mi'
 
         configLabels:
           app: che
