@@ -2,7 +2,7 @@
 
 The ApplicationSets in this directory are the fleet owners for production
 business workloads rendered from the
-[CoRE-Business repository](https://slop.writemy.codes/CoRE/CoRE-Business). They
+[CoRE-Business repository](https://writemy.codes/CoRE/CoRE-Business). They
 select registered Argo CD clusters, inject the site-specific values required by
 each chart, and reconcile into the target cluster's `core-prod` namespace.
 YVR Forgejo owns the canonical `main` branch; each ApplicationSet either pins
@@ -11,13 +11,13 @@ an immutable commit or follows that branch as specified below.
 ## Mail
 
 [Mail.yaml](Mail.yaml) owns the production
-[CoRE Mail chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Mail). Mail
+[CoRE Mail chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Mail). Mail
 is an active production service and is no longer classified as a wholly legacy
 stack. The `dc1-k3s-node1` deployment remains as a compatibility target while
 the DC1 and Home Talos deployments are production targets; its presence does
 not make the Talos deployments non-production.
 The ApplicationSet fetches the `Mail` component from the canonical YVR
-Forgejo repository at `https://slop.writemy.codes/CoRE/CoRE-Business.git` and
+Forgejo repository at `https://writemy.codes/CoRE/CoRE-Business.git` and
 follows `HEAD`; linked component documentation is from that same repository.
 
 The merge generator limits Mail to these explicitly approved production
@@ -45,7 +45,7 @@ each site.
 
 Component ownership, mail flow, prerequisites, and user-facing checks are
 documented in the
-[Mail operations README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Mail/README.md).
+[Mail operations README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Mail/README.md).
 This document and `Mail.yaml` are authoritative for current fleet ownership and
 target selection. The chart still follows mutable `HEAD`, preserves generated
 resources when a target is removed, and contains shared public mail-address and
@@ -70,7 +70,7 @@ individually migrated and documented.
 
 ## AVoIP
 
-The [AVoIP owner](https://slop.writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Apps/Business/AVoIP.yaml)
+The [AVoIP owner](https://writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Apps/Business/AVoIP.yaml)
 configures External Secrets references for the SMS Twilio account on the YVR and
 YXL admin sites. `corevault-rootsecrets` reads `AccountSID` and `Token` from
 `AVoIP/SIP/Twilio` into the site-local `avoip-sms-twilio` Secret. The owner
@@ -115,7 +115,7 @@ both site renders and confirming the admin catalog and routing snapshots are
 ready. DNS-only admin CNAMEs
 point to each site's existing `nsadmin` HTTPS gateway name; Authentik remains
 required and the private HTTPRoutes are not selected for public discovery. See the
-[administration rollout and rollback](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP/docs/ADMIN.md).
+[administration rollout and rollback](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP/docs/ADMIN.md).
 Synchronize SMS webhook replicas before the API/web images, then the admin
 resources and their identity/secret dependencies. Select only these resources:
 the unrelated registrar migration hook is not part of this rollout. Disabling
@@ -137,9 +137,9 @@ objects are not removed automatically if either stage is rolled back.
 
 
 [AVoIP.yaml](AVoIP.yaml) is the active WIP fleet owner for the
-[CoRE-Business AVoIP chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP).
+[CoRE-Business AVoIP chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP).
 The ApplicationSet reads the CoRE-Business repository at immutable commit
-[`5995410414950cbc7850d051a927cda6361b5104`](https://slop.writemy.codes/CoRE/CoRE-Business/commit/5995410414950cbc7850d051a927cda6361b5104).
+[`5995410414950cbc7850d051a927cda6361b5104`](https://writemy.codes/CoRE/CoRE-Business/commit/5995410414950cbc7850d051a927cda6361b5104).
 Update this pin only after reviewing the upstream chart changes and rendering
 the selected target values.
 It is prepared for the YVR `core-home1-talos-prod` and DC1
@@ -162,7 +162,7 @@ identifier is set through `freeswitch.fax.ident` to a region-specific
 `<REGION>-CoRE` value (for example, `YXL-CoRE`), while the fax DID remains
 sourced from Vault through the chart's top-level `fax.did` value. YVR enables
 `freeswitch.fax.g711Only` for the reported working G.711 fax path; DC1 keeps
-the chart's T.38-capable default. The upstream [fax identity and routing notes](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP/docs/SIP-IDENTITY.md)
+the chart's T.38-capable default. The upstream [fax identity and routing notes](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP/docs/SIP-IDENTITY.md)
 describe the current behavior and remaining live verification. YXL keeps
 Asterisk enabled for its other call handling but disables local Asterisk
 voicemail and the local FreeSWITCH IVR. Both sites use the AVoIP Admin catalog
@@ -195,14 +195,14 @@ The ApplicationSet enables the chart's `talkHpb` workload only for YVR and
 passes the selected cluster name to its guard. This deploys the Home1 Talk
 signaling and media components from the chart's pinned AIO Talk image; the
 chart's Talk route, media Service, and External Secret configuration remain
-owned by the upstream [AVoIP chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP).
+owned by the upstream [AVoIP chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP).
 
 The separate `livekit` workload is also enabled for YVR at
 `livekit-yvr.mylogin.space`. It uses the site-local Dragonfly TLS endpoint and
 database `155`, with kube-vip UPnP forwarding for UDP `7882` and TCP `7881`.
 Its API credentials are managed by the chart's External Secret resources and
 must remain in Vault rather than this repository. The upstream chart documents
-the [LiveKit Server deployment and verification](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP#livekit-server)
+the [LiveKit Server deployment and verification](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP#livekit-server)
 and the [official LiveKit Helm chart](https://github.com/livekit/livekit-helm/tree/master/livekit-server).
 
 Each matrix entry explicitly injects the RTPEngine media range, where the
@@ -212,7 +212,7 @@ for DC1, `11000–11279` for Home1, and `11000–11249` for the legacy K3s targe
 Keep these ranges aligned with the carrier/firewall and any per-site
 load-balancer exposure.
 
-The upstream [AVoIP chart source](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP)
+The upstream [AVoIP chart source](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP)
 defines these network values and renders Cilium egress policies for RTPEngine
 and, when enabled, FreeSWITCH. Before enabling sync, render the upstream
 `AVoIP` path for DC1 and Home1 with their injected values and confirm that only
@@ -227,13 +227,13 @@ AVoIP data were cleaned up.
 ## Projects
 
 [Projects.yaml](Projects.yaml) owns the production YVR deployment of the
-[CoRE Projects chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Projects).
+[CoRE Projects chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Projects).
 Its matrix selects `core-home1-talos-prod` as the main hub and renders the
 application in `core-prod` with the `projects.mylogin.space` hostname. The
 OpenProject PostgreSQL and S3 Secret references are derived from the selected
 cluster and production environment; no credential values are stored here.
 
-The upstream [Projects README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Projects/README.md)
+The upstream [Projects README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Projects/README.md)
 documents chart prerequisites and user-facing verification. Before sync,
 render the chart with the registered Home1 cluster values and inspect the
 Secret references, PostgreSQL, object-storage, Deployment, Service, and
@@ -244,7 +244,7 @@ cleanup decision.
 ## Personal/Fitness
 
 [Personal/Fitness.yaml](Personal/Fitness.yaml) owns the YVR deployment of the
-[CoRE openGym chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Fitness)
+[CoRE openGym chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Fitness)
 in the dedicated `core-fitness-prod` namespace. It targets
 `core-home1-talos-prod`, injects the registered cluster name, datacentre, and
 region into the Lovely renderer, and attaches the `gym.mylogin.space` route to
@@ -252,7 +252,7 @@ the shared `core-prod/main-gw` HTTPS listener. The chart uses its own passkey
 identity and does not consume PostgreSQL, External Secrets, or the Backplane
 `User` resource.
 
-The upstream [openGym README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Fitness/README.md)
+The upstream [openGym README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Fitness/README.md)
 documents prerequisites, the retained data and media PVCs, and operational
 verification. Before sync, render the chart with the Home1 values and inspect
 the two PVCs, Deployments, Services, and HTTPRoute. After reconciliation,
@@ -264,11 +264,11 @@ explicit backup and data cleanup decision.
 ## Personal/Finances
 
 [Personal/Finances.yaml](Personal/Finances.yaml) owns the YVR deployment of
-the upstream [CoRE Finances chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Finances)
+the upstream [CoRE Finances chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Finances)
 for `core-home1-talos-prod` in the standard `core-prod` namespace. The chart
 is rendered through the Lovely plugin with the selected cluster identity and
 Home1 PostgreSQL provider injected. It fetches the chart from the CoRE-Business
-mirror at `https://slop.writemy.codes/CoRE/CoRE-Business.git` and follows
+mirror at `https://writemy.codes/CoRE/CoRE-Business.git` and follows
 `HEAD`; the upstream component documentation remains linked above.
 
 The chart deploys Firefly III with a retained 10Gi Longhorn upload PVC, a
@@ -289,17 +289,17 @@ ApplicationSet merge values; Firefly III remains the active workload.
 ## Personal/Travel
 
 [Personal/Travel.yaml](Personal/Travel.yaml) owns the YVR deployment of the
-upstream [CoRE Travel chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Travel)
+upstream [CoRE Travel chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Travel)
 for `core-home1-talos-prod`. AdventureLog frontend and backend images are
 rebuilt upstream and pinned by digest through the ApplicationSet merge; the
 source tag remains `latest` only as the label for those immutable digests.
 The authoritative component documentation is the
-[AdventureLog chart README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Travel/README.md).
+[AdventureLog chart README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Travel/README.md).
 
 ## Personal/History
 
 [Personal/History.yaml](Personal/History.yaml) owns the YVR deployment of the
-upstream [CoRE Personal History chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/History),
+upstream [CoRE Personal History chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/History),
 which packages [Dawarich](https://dawarich.app/) in the `core-history-prod`
 namespace. The ApplicationSet targets `core-home1-talos-prod`, pins the source
 to the chart revision that introduced the stack, injects the site-local
@@ -309,12 +309,12 @@ PostgreSQL providers, and attaches `dawarich.mylogin.space` to the shared
 The chart creates the PostgreSQL `User` claim, Authentik OIDC Workspace,
 Dragonfly ExternalSecret, and three retained Longhorn PVCs for public data,
 watched imports, and application storage. Dawarich uses Dragonfly logical
-database `153`, registered in the [Dragonfly allocation registry](https://slop.writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Storage/Dragonfly/CoRE/README.md);
+database `153`, registered in the [Dragonfly allocation registry](https://writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Storage/Dragonfly/CoRE/README.md);
 database `152` remains reserved for SnapOtter. The Dragonfly password is read
 from the chart's derived site-local Vault path, and no credential value is
 stored here.
 
-The upstream [Personal History README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/History/README.md)
+The upstream [Personal History README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/History/README.md)
 documents chart prerequisites and user-facing checks. Before sync, render the
 pinned chart with the Home1 values and inspect the User, Workspace,
 ExternalSecret, Deployments, Services, HTTPRoute, and PVCs. After
@@ -327,13 +327,13 @@ explicit data-retention and cleanup decision.
 ## Personal/Tasks
 
 [Personal/Tasks.yaml](Personal/Tasks.yaml) owns the production YVR deployment of
-the [CoRE Personal Tasks chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Tasks)
+the [CoRE Personal Tasks chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Tasks)
 in the standard `core-prod` namespace. It targets
 `core-home1-talos-prod`, injects the registered cluster name, datacentre, and
 region into the Lovely renderer, and attaches the chart's route to the shared
 `core-prod/main-gw` HTTPS listener.
 
-The upstream [Personal Tasks README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Tasks/README.md)
+The upstream [Personal Tasks README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/Tasks/README.md)
 is authoritative for chart prerequisites and user-facing verification. The
 ApplicationSet preserves generated resources on removal; decommissioning must
 therefore include an explicit data-retention and cleanup decision.
@@ -345,27 +345,27 @@ the patched PHP runtime.
 ## Landing
 
 [Landing.yaml](Landing.yaml) owns the production YVR deployment rendered from
-the [CoRE-Business Landing component](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Landing).
+the [CoRE-Business Landing component](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Landing).
 It selects YVR bare-metal infrastructure clusters and reconciles the component
 from that repository through the Lovely renderer into `core-prod`. The
 ApplicationSet injects the selected environment, region, datacentre, and
 cluster name/domain from the registered Argo CD cluster into the chart.
-The upstream [Landing README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Landing/README.md)
+The upstream [Landing README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Landing/README.md)
 is authoritative for its prerequisites and user-facing verification.
 
 ## Tools/IT-Tools
 
 [Tools/IT-Tools.yaml](Tools/IT-Tools.yaml) owns the production YVR deployment
-rendered from the [CoRE-Business IT-Tools component](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/IT-Tools).
+rendered from the [CoRE-Business IT-Tools component](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/IT-Tools).
 It selects YVR bare-metal infrastructure clusters and reconciles the component
 from that repository into `core-prod` without ApplicationSet value overrides.
-The upstream [IT-Tools README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/IT-Tools/README.md)
+The upstream [IT-Tools README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/IT-Tools/README.md)
 is authoritative for prerequisites and user-facing verification.
 
 ## Office
 
 [Office.yaml](Office.yaml) owns the production YVR
-deployment of the [CoRE-Business Office stack](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Office).
+deployment of the [CoRE-Business Office stack](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Office).
 It targets `core-home1-talos-prod`, renders the upstream `Office` component
 through the Lovely plugin into `core-prod`, and configures
 `office.mylogin.space` as the Nextcloud hostname. The Office stack is therefore
@@ -381,7 +381,7 @@ configured hostname.
 ## Social/Fediverse
 
 [Social/Fediverse.yaml](Social/Fediverse.yaml) owns the production YVR
-deployment rendered from the [CoRE Fediverse chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Social/Fediverse).
+deployment rendered from the [CoRE Fediverse chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Social/Fediverse).
 It is restricted to `core-home1-talos-prod` and reconciles into `core-prod`
 through the Lovely renderer. The ApplicationSet patches the selected
 environment, region, datacentre, and cluster name/domain into the chart values.
@@ -393,10 +393,22 @@ create or store its values. The chart's current values and prerequisites are
 authoritative in its upstream component directory; federation uses the
 [ActivityPub standard](https://www.w3.org/TR/activitypub/).
 
+Mastodon uses the YVR PostgreSQL primary endpoint for writes, migrations, and
+database management, and its Mastodon 4.2+ read-replica support is enabled for
+eligible reads against
+`psql-local-rep.core-home1-talos-prod.home1.yvr.mylogin.space`. The replica uses
+the generated `mastodon_production` credentials, has database tasks disabled,
+and keeps prepared statements disabled for the transaction-pooled primary
+connection. The storage owner publishes the replica endpoint through the
+[PostgreSQL ApplicationSet](../../Apps/Storage/PSQL.yaml) and the chart maps
+these settings to Mastodon's
+[`REPLICA_DATABASE_URL`](https://docs.joinmastodon.org/admin/config/#replica_database_url)
+configuration.
+
 ## Social/Matrix
 
 [Social/Matrix.yaml](Social/Matrix.yaml) owns the production YVR deployment
-rendered from the [CoRE Matrix component](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Social/Matrix).
+rendered from the [CoRE Matrix component](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Social/Matrix).
 It targets `core-home1-talos-prod`, follows the upstream `HEAD` revision, and
 reconciles into `core-prod` through the Lovely renderer. The ApplicationSet
 injects the selected environment, site, cluster identity, and shared HTTPS
@@ -406,12 +418,12 @@ upstream component.
 ## Conversions
 
 [Tools/Conversions.yaml](Tools/Conversions.yaml) owns the production
-[CoRE Conversions chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/Conversions)
+[CoRE Conversions chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/Conversions)
 for the single YVR target `core-home1-talos-prod`. The chart runs
 [SnapOtter 2.2.0](https://github.com/snapotter-hq/SnapOtter/releases/tag/v2.2.0)
 at `https://conotter.mylogin.space`; its upstream deployment and recovery
 requirements are documented in the
-[Conversions README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/Conversions/README.md).
+[Conversions README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/Conversions/README.md).
 
 The ApplicationSet injects the selected cluster name, datacentre, and region
 into the Lovely Helm merge. This is intentionally a single persistent
@@ -432,7 +444,7 @@ be explicit and coordinated with data backup, identity, and database cleanup.
 ## Passwords
 
 [Tools/VaultWarden.yaml](Tools/VaultWarden.yaml) owns the production
-[CoRE Vaultwarden chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Passwords/VaultWarden)
+[CoRE Vaultwarden chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Passwords/VaultWarden)
 on three explicitly selected clusters. `dc1-k3s-node1` is the credential hub;
 `core-dc1-talos-prod` and `core-home1-talos-prod` are spokes. All three serve
 the production `passwords.mylogin.space` endpoint and connect to the PGPool
@@ -451,7 +463,7 @@ to the chart's configured Vault record. Each Talos spoke omits the claim and
 uses an ExternalSecret to reproduce the same stable connection Secret before
 Vaultwarden starts. No credential values are stored in this repository.
 
-The [Vaultwarden operations README](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Passwords/VaultWarden/README.md)
+The [Vaultwarden operations README](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Passwords/VaultWarden/README.md)
 documents component behavior, prerequisites, credential flow, and validation.
 This document and `Tools/VaultWarden.yaml` are authoritative for the current
 hub and target selection. Removing the hub, changing `hubCluster`, or rotating
