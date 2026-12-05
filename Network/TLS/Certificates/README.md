@@ -13,6 +13,12 @@ only reads that Secret and does not own its lifecycle. The resource retains the
 established certificate and Secret identity from the legacy
 `Security/TLS/Certificates` declaration.
 
+All certificates rendered by this chart use the shared `privateKey` and
+`issuerRef` settings in [`values.yaml`](values.yaml). They currently use ECDSA
+P-384 private keys with `rotationPolicy: 'Always'`, so cert-manager rotates the
+private key when renewing. Changing these settings causes cert-manager to
+reissue the certificates and consumers to reload the referenced Secrets.
+
 It requires cert-manager, the referenced issuer, DNS-provider credentials,
 Gateway API resources and any Vault/External Secrets integration used by the
 issuer.

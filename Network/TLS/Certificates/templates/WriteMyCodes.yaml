@@ -7,8 +7,7 @@ spec:
   secretName: writemycodes-default-certificates
 
   privateKey:
-    algorithm: 'ECDSA'
-    size: 256
+{{ toYaml .Values.privateKey | nindent 4 }}
 
   commonName: writemy.codes
   dnsNames:
@@ -17,5 +16,4 @@ spec:
     - '*.git.writemy.codes'
     - '*.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.writemy.codes'
   issuerRef:
-    name: kjdev-cluster
-    kind: ClusterIssuer
+{{ toYaml .Values.issuerRef | nindent 4 }}

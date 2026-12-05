@@ -6,8 +6,7 @@ metadata:
 spec:
   secretName: resolvemyhost-default-certificates
   privateKey:
-    algorithm: 'ECDSA'
-    size: 256
+{{ toYaml .Values.privateKey | nindent 4 }}
   commonName: resolvemy.host
   dnsNames:
     - resolvemy.host
@@ -17,5 +16,4 @@ spec:
     - '*.{{ .Values.region }}.resolvemy.host'
     - '*.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.resolvemy.host'
   issuerRef:
-    name: kjdev-cluster
-    kind: ClusterIssuer
+{{ toYaml .Values.issuerRef | nindent 4 }}

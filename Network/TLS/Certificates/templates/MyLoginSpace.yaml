@@ -8,8 +8,7 @@ spec:
     - type: CombinedPEM
 
   privateKey:
-    algorithm: 'ECDSA'
-    size: 256
+{{ toYaml .Values.privateKey | nindent 4 }}
 
   commonName: mylogin.space
   dnsNames:
@@ -20,5 +19,4 @@ spec:
     - '*.s3.mylogin.space'
     - '*.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.mylogin.space'
   issuerRef:
-    name: kjdev-cluster
-    kind: ClusterIssuer
+{{ toYaml .Values.issuerRef | nindent 4 }}
