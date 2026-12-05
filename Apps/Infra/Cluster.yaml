@@ -51,6 +51,16 @@ spec:
                 environment: 'prod'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
                 clusterClaims: '{{ if eq (index .metadata.labels "resolvemy.host/nodetype") "init" }}true{{ else }}false{{ end }}'
+                capiOperatorVersion: 'v0.24.1'
+
+          - clusters:
+              selector:
+                matchLabels:
+                  mylogin.space/tenant: 'core.mylogin.space'
+                  resolvemy.host/nodetype: 'init'
+              values:
+                # renovate: datasource=docker depName=registry.k8s.io/capi-operator/cluster-api-operator
+                capiOperatorVersion: 'v0.18.0'
 
   template:
     metadata:
@@ -94,6 +104,11 @@ spec:
                 cluster:
                   versions:
                     kubernetes: {{ .values.cluster.versions.kubernetes }}
+
+                cluster-api-operator:
+                  image:
+                    manager:
+                      tag: {{ .values.capiOperatorVersion }}
 
 
       destination:

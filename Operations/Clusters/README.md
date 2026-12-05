@@ -64,6 +64,12 @@ Only the child selected from an Argo cluster registration with
 controller resources without creating duplicate production claims or starting
 BMPS reconciliation in a Talos workload cluster.
 
+The same registration label selects the Cluster API operator image: the legacy
+BMPS management cluster uses `v0.18.0`, while Talos workload-cluster
+registrations use the chart default `v0.24.1`. This selection is derived from
+the Argo cluster metadata in the [`core-backplane-ops-cluster`
+ApplicationSet](../../Apps/Infra/Cluster.yaml), not from cluster names.
+
 ### Talos compute-node configuration compatibility
 
 The `cluster-node` Composition detects the installed Talos version with
