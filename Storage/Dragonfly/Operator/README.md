@@ -1,22 +1,36 @@
-# Dragonfly Operator deployment
+# CoRE-Backplane Storage/Dragonfly/Operator Stack
 
-This deployment directory is targeted by
-`Apps/Storage/Dragonfly/Operator.yaml` and rendered by
-`argocd-lovely-plugin`.
+This stack installs the Dragonfly Operator and its CRD. The
+[Dragonfly Operator ApplicationSet](../../../Apps/Storage/Dragonfly/Operator.yaml)
+owns the deployment; see the [Storage overview](../../README.md) for the parent
+stack.
 
-## Resource source
+## Ownership and targets
 
-The local Helm chart is intentionally minimal. The operator is installed by
-the adjacent `kustomization.yaml`, which imports:
+The ApplicationSet selects infrastructure bare-metal clusters in the CoRE
+tenant. Its current generated applications target `core-dc1-talos-prod` (YXL)
+and `core-home1-talos-prod` (YVR), both in `dragonfly-operator-system`. The
+operator watches the cluster-wide `Dragonfly.dragonflydb.io/v1alpha1` CRD and
+reconciles the shared CoRE and PGPool instances on both sites, plus the Sharing
+instance in YVR. This stack must reconcile before its Dragonfly consumers.
+
+## Rendering and components
+
+The [Kustomize resource](kustomization.yaml) imports the upstream v1.8.0
+operator manifest at release commit `097189ef2149d01edab647fb646e0d75695bdb12`:
 
 ```text
-https://raw.githubusercontent.com/dragonflydb/dragonfly-operator/main/manifests/dragonfly-operator.yaml
+https://raw.githubusercontent.com/dragonflydb/dragonfly-operator/097189ef2149d01edab647fb646e0d75695bdb12/manifests/dragonfly-operator.yaml
 ```
 
-Lovely discovers and combines the directory's Helm and Kustomize inputs before
-Argo CD applies the result. The local Helm chart contributes an availability
-alert based on kube-state-metrics; the remote Kustomize source installs the
-operator and its CRDs.
+The pin corresponds to the upstream [v1.8.0 release](https://github.com/dragonflydb/dragonfly-operator/releases/tag/v1.8.0)
+and its [component-specific source](https://github.com/dragonflydb/dragonfly-operator/tree/v1.8.0/manifests).
+Lovely combines the Kustomize output with the local [Helm alert template](templates/OperatorAvailability.yaml).
+The remote manifest installs one CRD, the controller Deployment, RBAC, and an
+authenticated metrics Service. Its controller image is
+`docker.dragonflydb.io/dragonflydb/operator:v1.8.0`; the adjacent RBAC proxy is
+`quay.io/brancz/kube-rbac-proxy:v0.16.0` (see the
+[kube-rbac-proxy source](https://github.com/brancz/kube-rbac-proxy)).
 
 ## Monitoring
 
@@ -33,15 +47,29 @@ scrape therefore needs a narrowly scoped collector identity or another
 authenticated scrape path. The Dragonfly data-plane metrics and dashboard are
 owned by the [CoRE instance chart](../CoRE/README.md#metrics-and-dashboard).
 
-## Upgrade and supply-chain considerations
+## Upgrade and recovery
 
-The remote resource tracks the upstream `main` branch. Its content can change
-without a commit to CoRE Backplane, so two renders of the same repository
-revision may differ. Before reconciliation, inspect the fetched manifest,
-operator image, CRDs, RBAC and namespace behavior. See the upstream
-[Dragonfly Operator repository](https://github.com/dragonflydb/dragonfly-operator)
-and its [monitoring guide](https://www.dragonflydb.io/docs/managing-dragonfly/operator/prometheus-guide).
+Both current target clusters already run operator v1.8.0. This change pins the
+manifest source rather than changing the observed controller image. Before a
+future upgrade, compare the new release's manifest, CRD schema, RBAC, image,
+namespace, and [release notes](https://github.com/dragonflydb/dragonfly-operator/releases)
+with the installed versions and render the complete Lovely directory. Verify
+all target Dragonfly CRs remain accepted, the operator becomes available, and
+their replica roles, replication, and primary Service endpoints remain healthy.
+See the upstream [operator README](https://github.com/dragonflydb/dragonfly-operator/blob/v1.8.0/README.md)
+for the controller behavior.
 
-Pin the remote resource to an immutable release/tag or commit when a stable
-operator version is required. Validate CRD compatibility and the Dragonfly
-custom resources before upgrades.
+The v1.8.0 manifest no longer grants the operator `networkpolicies` access.
+Both sites still have NetworkPolicies owned by earlier Dragonfly operator
+reconciliations, including the core and PGPool instances. This source pin does
+not remove those policies. Review their effective rules and ownership before
+any separate cleanup; deleting an operator-owned policy can change client
+reachability.
+
+For a future rollback, pin the prior reviewed manifest commit and reconcile
+only the two operator child applications. Reverting a CRD schema may reject
+fields already in use, so inspect live Dragonfly CRs before such a rollback.
+Restoring the former moving `main` URL would not reliably restore a known
+version. Do not delete the CRD, operator namespace, or Dragonfly instances as
+part of an operator rollback; those actions have different data and lifecycle
+effects.
