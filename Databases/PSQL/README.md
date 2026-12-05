@@ -109,6 +109,34 @@ labels, sets `instance` to `<cluster>/<psql-cluster>/<pod-name>`, and forwards t
 Prometheus metrics to Mimir. The metrics Services are not published through
 ingress or external DNS.
 
+The PostgreSQL and PGPool ServiceMonitors scrape every `30s` with a `25s`
+per-scrape timeout. PostgreSQL exporter statements can run for `18s` and its
+complete collection for `22s`, giving slow exporter responses more time before
+Alloy marks the target scrape failed. The interval remains longer than the
+timeout, as required by [Prometheus scrape
+configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#scrape_config).
+Alloy's [ServiceMonitor component](https://grafana.com/docs/alloy/latest/reference/components/prometheus/prometheus.operator.servicemonitors/)
+honors the endpoint timeout. Alloy batches the completed scrape before
+forwarding it; Prometheus exposition is collected as a scrape response, so
+batching cannot stream a partial scrape while the exporter is still responding.
+
+PGPool runs with three replicas by default and may scale between three and six
+replicas from CPU and memory utilization. Its frontend request CPU and memory
+requests are `250m` and `384Mi`; scale-up is bounded to two pods or 100% per
+minute, and scale-down is limited to 25% per minute after a five-minute
+stabilization window. The `psql` Service uses `ClientIP` affinity for `360s`,
+slightly longer than PGPool's `300s` backend connection lifetime, so reconnects
+remain local briefly without making affinity permanent. See Kubernetes'
+[HorizontalPodAutoscaler documentation](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+and [Service session affinity documentation](https://kubernetes.io/docs/reference/networking/virtual-ips/#session-affinity).
+
+The PGPool dashboard can chart Authentik LDAP outpost bind/search request
+duration p95 and average, plus rejected requests by reason, when an external
+LDAP outpost metrics endpoint is available. The PSQL-embedded Authentik server
+and LDAP outpost deliberately disable their metrics listeners to avoid binding
+the shared pod's `9300` port; PGPool's own exporter does not expose a client
+authentication-duration histogram.
+
 Site-local PSQL also renders a dedicated `md5` `pg_hba` entry for the
 cluster-local Forgejo role and database (`forgejo-<cluster>`), limited to the
 Forgejo source pod CIDR injected by [`Apps/Storage/PSQL.yaml`](../../Apps/Storage/PSQL.yaml).
@@ -168,6 +196,11 @@ the upstream
 [Pgpool-II backend settings](https://www.pgpool.net/docs/latest/en/html/runtime-config-backend-settings.html),
 [connection pooling settings](https://www.pgpool.net/docs/latest/en/html/runtime-config-connection-pooling.html),
 and [health-check settings](https://www.pgpool.net/docs/latest/en/html/runtime-config-health-check.html).
+The custom image copies the mounted TLS Secret into its runtime directory; the
+workload command tightens the copied private key to mode `0600` before starting
+PGPool. The certificate remains readable by the PGPool process, while the key
+is not group-readable. See the upstream
+[Pgpool-II SSL configuration](https://www.pgpool.net/docs/latest/en/html/runtime-ssl.html).
 
 The pool keeps backend connections for reuse. A failed primary can remain
 marked down in PGPool's runtime status file after a container restart. The
@@ -197,6 +230,9 @@ delivered through the existing externally rendered `pgpool-config` Secret.
 The pod carries Kubernetes' `kubectl.kubernetes.io/default-container` annotation
 set to `pgpool`, so multi-container log and exec commands select the pooler
 instead of the exporter or recovery sidecar by default.
+The main, site-local, and restore PostgreSQL resources set the same annotation
+to `postgres` through the Zalando Postgres Operator `spec.podAnnotations` field,
+so their multi-container log and exec commands select PostgreSQL by default.
 PGPool's Deployment explicitly opts in to the installed
 [Stakater Reloader](../../Operations/Configuration/README.md) for the named
 `pgpool-config` Secret using its
@@ -217,7 +253,9 @@ clients. PostgreSQL worker limits are configured under `psql.tuning`; the
 defaults allow eight worker processes, four parallel workers globally and two
 workers per parallel query. `workMem` sets PostgreSQL's per-operation sort/hash
 memory budget; `sharedBuffers` sets the PostgreSQL buffer pool and
-`effectiveCacheSize` sets the planner's estimate of PostgreSQL plus OS cache.
+`effectiveCacheSize` sets the planner's estimate of PostgreSQL plus OS cache;
+`effectiveIOConcurrency` sets the planner's estimate of concurrent I/O
+operations.
 The PSQL ApplicationSet supplies explicit per-target profiles: the shared
 `psql-main` cluster requests `500m` CPU and `6GiB` memory and is limited to
 `6` CPU and `16GiB` memory on the Talos production sites; the YVR local cluster
@@ -431,6 +469,12 @@ PostgreSQL resources. This allows their pods to run on HPC2 while retaining the
 default empty toleration list for other clusters. The control-plane taint is
 removed by the cluster composition, so this setting is intentionally limited to
 the load-pool taint.
+
+PostgreSQL pods use the Zalando operator's five-minute (`300s`) termination
+grace period so the site-local cluster can complete Patroni/Spilo shutdown
+before Kubernetes forcefully kills a pod. This is configured at the operator
+level in the [database operator stack](../Operator/README.md), so it applies to
+the shared and site-local clusters managed by that operator.
 
 pgAdmin sends mail through `mail.mylogin.space` using STARTTLS on port 587. It
 authenticates with the username and password generated for the `pgadmin-core`
