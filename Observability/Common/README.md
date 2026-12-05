@@ -24,6 +24,13 @@ create the `GarageCluster`. The Metrics ApplicationSet creates Mimir's
 buckets/key; the Logs application's `loki-s3` User claim creates Loki's
 buckets/key through the User Composition.
 
+The ApplicationSet uses `applicationsSync: 'create-update'` and
+`preserveResourcesOnDeletion: true` so a generator failure or ApplicationSet
+removal does not automatically delete the child Applications or their managed
+Garage resources. The child Applications also use `Prune=false`; removing a
+resource from the chart therefore requires an explicit, reviewed cleanup
+operation after replacement and retention behavior have been verified.
+
 ## Garage cluster and data flow
 
 The chart creates a three-node manually declared Garage storage cluster with
