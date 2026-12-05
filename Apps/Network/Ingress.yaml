@@ -23,6 +23,10 @@ spec:
                 - name: core-dc1-talos-prod
                   values:
                     hub: false
+                    http2:
+                      initialConnectionWindowSize: '16Mi'
+                      initialStreamWindowSize: '8Mi'
+                      maxConcurrentStreams: 512
                     envoyProxy:
                       service:
                         loadBalancerClass: ''
@@ -42,6 +46,10 @@ spec:
                 - name: core-home1-talos-prod
                   values:
                     hub: false
+                    http2:
+                      initialConnectionWindowSize: '4Mi'
+                      initialStreamWindowSize: '2Mi'
+                      maxConcurrentStreams: 256
                     envoyProxy:
                       service:
                         loadBalancerClass: 'kube-vip.io/kube-vip-class'
@@ -142,6 +150,11 @@ spec:
                     loadBalancerClass: {{ .values.envoyProxy.service.loadBalancerClass | squote }}
                     annotations:
                       {{ toYaml .values.envoyProxy.service.annotations | nindent 6 }}
+
+                http2:
+                  initialConnectionWindowSize: {{ .values.http2.initialConnectionWindowSize | squote }}
+                  initialStreamWindowSize: {{ .values.http2.initialStreamWindowSize | squote }}
+                  maxConcurrentStreams: {{ .values.http2.maxConcurrentStreams }}
 
                 gatewayClass:
                   controllerName: envoy.{{ .values.tenant }}/base
