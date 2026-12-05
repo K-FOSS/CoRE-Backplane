@@ -53,6 +53,7 @@ spec:
                 clusterClaims: '{{ if eq (index .metadata.labels "resolvemy.host/nodetype") "init" }}true{{ else }}false{{ end }}'
                 capiOperatorVersion: 'v0.24.1'
                 vclusterProviderEnabled: 'true'
+                kamajiEnabled: 'true'
 
           - clusters:
               selector:
@@ -63,6 +64,7 @@ spec:
                 # renovate: datasource=docker depName=registry.k8s.io/capi-operator/cluster-api-operator
                 capiOperatorVersion: 'v0.18.0'
                 vclusterProviderEnabled: 'false'
+                kamajiEnabled: 'false'
 
   template:
     metadata:
@@ -90,6 +92,8 @@ spec:
             - name: LOVELY_HELM_MERGE
               value: |- 
                 kamaji:
+                  enabled: {{ .values.kamajiEnabled }}
+
                   datastore:
                     basicAuth:
                       usernameSecret:
