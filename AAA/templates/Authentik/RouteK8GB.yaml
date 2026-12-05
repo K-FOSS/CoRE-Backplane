@@ -38,6 +38,13 @@ spec:
           port: 80
           weight: 1
 
+      filters:
+        - type: 'ResponseHeaderModifier'
+          responseHeaderModifier:
+            set:
+              - name: 'Strict-Transport-Security'
+                value: 'max-age=31536000; includeSubDomains'
+
       timeouts:
         backendRequest: 30s
         request: 45s
@@ -53,6 +60,13 @@ spec:
           name: {{ .Release.Name }}-authentik-server
           port: 80
           weight: 1
+
+      filters:
+        - type: 'ResponseHeaderModifier'
+          responseHeaderModifier:
+            set:
+              - name: 'Strict-Transport-Security'
+                value: 'max-age=31536000; includeSubDomains'
 
       retry:
         attempts: 5

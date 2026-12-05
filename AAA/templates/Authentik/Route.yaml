@@ -42,6 +42,13 @@ spec:
           weight: 1
         {{- end }}
 
+      filters:
+        - type: 'ResponseHeaderModifier'
+          responseHeaderModifier:
+            set:
+              - name: 'Strict-Transport-Security'
+                value: 'max-age=31536000; includeSubDomains'
+
       timeouts:
         backendRequest: 30s
         request: 45s
@@ -64,6 +71,13 @@ spec:
           name: aaa-server-{{ $peer.cluster }}
           weight: 1
         {{- end }}
+
+      filters:
+        - type: 'ResponseHeaderModifier'
+          responseHeaderModifier:
+            set:
+              - name: 'Strict-Transport-Security'
+                value: 'max-age=31536000; includeSubDomains'
 
       retry:
         attempts: 5
