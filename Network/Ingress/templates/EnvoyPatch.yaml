@@ -18,9 +18,28 @@ spec:
         value:
           downstream_socket_config:
             prefer_gro: true
-          quic_options: {}
+          quic_options:
+            quic_protocol_options:
+              initial_connection_window_size: {{ .Values.http3.initialConnectionWindowSize | int }}
+              initial_stream_window_size: {{ .Values.http3.initialStreamWindowSize | int }}
+              max_packet_length: 1400
           udp_packet_packet_writer_config:
             name: envoy.udp_packet_writer.gso
             typed_config:
               '@type': >-
                 type.googleapis.com/envoy.extensions.udp_packet_writer.v3.UdpGsoBatchWriterFactory
+    - type: 'type.googleapis.com/envoy.config.listener.v3.Listener'
+      name: 'core-prod/main-gw/https-myloginspace-quic'
+      operation:
+        op: replace
+        path: '/filter_chains/0/filters/1/typed_config/http3_protocol_options'
+        value:
+          quic_protocol_options:
+            initial_connection_window_size: {{ .Values.http3.initialConnectionWindowSize | int }}
+            initial_stream_window_size: {{ .Values.http3.initialStreamWindowSize | int }}
+    - type: 'type.googleapis.com/envoy.config.listener.v3.Listener'
+      name: 'core-prod/main-gw/https-myloginspace-quic'
+      operation:
+        op: add
+        path: '/per_connection_buffer_limit_bytes'
+        value: {{ .Values.http3.perConnectionBufferLimitBytes | int }}

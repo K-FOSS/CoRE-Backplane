@@ -27,6 +27,10 @@ spec:
                       initialConnectionWindowSize: '16Mi'
                       initialStreamWindowSize: '8Mi'
                       maxConcurrentStreams: 512
+                    http3:
+                      initialConnectionWindowSize: 16777216
+                      initialStreamWindowSize: 8388608
+                      perConnectionBufferLimitBytes: 16777216
                     envoyProxy:
                       service:
                         loadBalancerClass: ''
@@ -47,9 +51,15 @@ spec:
                   values:
                     hub: false
                     http2:
-                      initialConnectionWindowSize: '4Mi'
-                      initialStreamWindowSize: '2Mi'
-                      maxConcurrentStreams: 256
+                      # Keep Mastodon uploads and Authentik traffic from
+                      # monopolizing one downstream HTTP/2 connection.
+                      initialConnectionWindowSize: '2Mi'
+                      initialStreamWindowSize: '1Mi'
+                      maxConcurrentStreams: 128
+                    http3:
+                      initialConnectionWindowSize: 2097152
+                      initialStreamWindowSize: 1048576
+                      perConnectionBufferLimitBytes: 2097152
                     envoyProxy:
                       service:
                         loadBalancerClass: 'kube-vip.io/kube-vip-class'
@@ -67,13 +77,7 @@ spec:
                     gateway:
                       dns:
                         target: l8520277.eero.online
-                      address:
-                        ipv4: 10.1.1.84
-                        serviceGroup: core-public
-                        sharedIP:
-                          enabled: true
-
-                          key: main-gw.resolvemy.host
+                      address: {}
 
           - clusters:
               selector:
@@ -139,11 +143,13 @@ spec:
                 gateway:
                   service:
                     annotations:
+                      {{ if hasKey .values.gateway.address "ipv4" }}
                       purelb.io/addresses: '{{ .values.gateway.address.ipv4 }}'
                       {{ if .values.gateway.address.sharedIP.enabled }}
                       purelb.io/allow-shared-ip: '{{ .values.gateway.address.sharedIP.key }}' 
                       {{ end }}
                       purelb.io/service-group: '{{ .values.gateway.address.serviceGroup }}'
+                      {{ end }}
 
                 envoyProxy:
                   service:
@@ -155,6 +161,11 @@ spec:
                   initialConnectionWindowSize: {{ .values.http2.initialConnectionWindowSize | squote }}
                   initialStreamWindowSize: {{ .values.http2.initialStreamWindowSize | squote }}
                   maxConcurrentStreams: {{ .values.http2.maxConcurrentStreams }}
+
+                http3:
+                  initialConnectionWindowSize: {{ .values.http3.initialConnectionWindowSize | int }}
+                  initialStreamWindowSize: {{ .values.http3.initialStreamWindowSize | int }}
+                  perConnectionBufferLimitBytes: {{ .values.http3.perConnectionBufferLimitBytes | int }}
 
                 gatewayClass:
                   controllerName: envoy.{{ .values.tenant }}/base
