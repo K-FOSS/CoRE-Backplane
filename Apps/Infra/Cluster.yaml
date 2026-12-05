@@ -52,9 +52,7 @@ spec:
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
                 clusterClaims: '{{ if eq (index .metadata.labels "resolvemy.host/nodetype") "init" }}true{{ else }}false{{ end }}'
                 capiOperatorVersion: 'v0.24.1'
-                providerParams:
-                  vcluster:
-                    enabled: true
+                vclusterProviderEnabled: 'true'
 
           - clusters:
               selector:
@@ -64,9 +62,7 @@ spec:
               values:
                 # renovate: datasource=docker depName=registry.k8s.io/capi-operator/cluster-api-operator
                 capiOperatorVersion: 'v0.18.0'
-                providerParams:
-                  vcluster:
-                    enabled: false
+                vclusterProviderEnabled: 'false'
 
   template:
     metadata:
@@ -117,7 +113,8 @@ spec:
                       tag: {{ .values.capiOperatorVersion }}
 
                 providers:
-                  {{- toYaml .values.providerParams | nindent 18 }}
+                  vcluster:
+                    enabled: {{ .values.vclusterProviderEnabled }}
 
 
       destination:
