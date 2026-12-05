@@ -1,8 +1,9 @@
 # Eclipse Che operator
 
 This Lovely rendering unit deploys the [upstream Eclipse Che Helm chart](https://github.com/eclipse-che/che-operator/blob/7.123.0/README.md),
-pinned to 7.123.0, with a Kustomize patch for two operator replicas and a
-16m CPU request. The Helm chart installs the operator, its RBAC, and CheCluster
+pinned to 7.123.0, with a Kustomize patch for two operator replicas and
+right-sized 16m CPU/64Mi memory requests and 250m CPU/512Mi memory limits. The
+Helm chart installs the operator, its RBAC, and CheCluster
 CRD directly; this chart does not create an OLM Subscription.
 
 [`Apps/Development/CheIDE.yaml`](../../Apps/Development/CheIDE.yaml) selects
