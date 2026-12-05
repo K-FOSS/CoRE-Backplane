@@ -24,6 +24,19 @@ and [`kustomization.yaml`](kustomization.yaml). Loki's
 [microservices mode](https://grafana.com/docs/loki/latest/get-started/deployment-modes/#microservices-mode)
 is selected with `deploymentMode: Distributed`.
 
+Loki and its canary intentionally omit the `logs=loki-myloginspace` pod label
+used for opt-in Kubernetes pod log collection. This prevents the backend from
+ingesting its own logs; other explicitly labeled workloads remain eligible.
+
+The pinned Grafana chart names Loki's main process containers after their roles
+(`distributor`, `ingester`, `querier`, and others), and does not expose a
+container-name value. Its `kustomization.yaml` post-render patch sets those
+main process container names to `loki`, matching the shared dashboards'
+`container="loki"` selectors while retaining each workload's
+`app.kubernetes.io/component` label. The NGINX gateway and Loki Canary keep
+their distinct container names. This stack renders the upstream Loki chart,
+not BJW-S; the override uses Kustomize's [targeted JSON patches](https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/patches/).
+
 | Component | DC1 replicas | Home1 replicas | Workload |
 | --- | ---: | ---: | --- |
 | Gateway | 3 | 3 | Deployment |
@@ -35,6 +48,14 @@ is selected with `deploymentMode: Distributed`.
 | Index gateway | 3 | 3 | StatefulSet |
 | Compactor | 1 | 1 | StatefulSet |
 | Ruler | 1 | 1 | StatefulSet |
+
+The gateway overrides the pinned [Loki chart's required pod anti-affinity](https://github.com/grafana/loki/blob/helm-loki-6.46.0/production/helm/loki/values.yaml)
+with preferred hostname anti-affinity in [chart values](values.yaml). The
+scheduler still favors separate nodes, but a rollout replacement can share a
+node with another gateway when no empty eligible node has capacity. This
+placement change applies to the gateway on both sites; other Loki components
+retain their chart placement rules. Check gateway pod placement and ready
+Service endpoints after reconciliation.
 
 The simple-scalable and former single-binary targets remain at zero. Both sites
 run the distributed read and write paths with a global Loki ownership ring and
@@ -152,8 +173,13 @@ clustered Alloy deployment discovers it and writes the metrics to Mimir.
 Verify the canary write/read loop and component metrics;
 readiness alone does not prove S3 ingestion or querying.
 
-The pinned Loki 6.46.0 chart publishes its complete bundled mixin dashboard set
-through `loki.monitoring.dashboards.enabled`; the dashboard ConfigMaps use the
+The pinned Loki 6.46.0 chart publishes its bundled mixin dashboards through
+`loki.monitoring.dashboards.enabled`, except `loki-logs.json`. That dashboard's
+log panels query legacy push labels (`namespace`, `pod`, and `container`) and
+parse logfmt lines, so [`kustomization.yaml`](kustomization.yaml) removes that
+one data key. The [native OTLP logging dashboard](templates/LokiLoggingDashboard.yaml)
+provides the same `logs` UID and `Loki / Logs` title with selectors matching
+the current index labels and structured metadata. The dashboard ConfigMaps use the
 `grafana_dashboard: 'true'` label and import into Grafana's `Loki` folder. Its
 monitoring rules are enabled to provide mixin recording rules, with alert rules
 disabled. See the [upstream chart dashboard and rules values](https://github.com/grafana/loki/blob/helm-loki-6.46.0/production/helm/loki/values.yaml)
@@ -162,7 +188,11 @@ The repository-managed `Loki / Container Logging Volume` dashboard is also
 owned here and imports into `Observability`; it uses Alloy's cluster,
 datacenter, namespace, pod, and container log labels. Loki's ServiceMonitor
 sets `cluster` to the injected cluster name so the dashboard syncer's query
-scoping matches the labels in Mimir.
+scoping matches the labels in Mimir. It also maps the distributed query
+components to the `core-prod/loki-read` job and distributor/ingester components
+to `core-prod/loki-write`, which are the job labels expected by the bundled
+Loki mixin dashboards and recording rules. Other Loki components retain their
+component-specific job labels.
 
 External access uses
 `logs.<cluster>.<datacentre>.<region>.<externalDomain>`. The

@@ -62,10 +62,11 @@ data remains a separate recovery source and is not implicitly copied into
 Garage.
 
 Collectors add cluster and datacentre labels using values injected by their
-ApplicationSet. Loki pods carry the `logs=loki-myloginspace` label, which is
-also selected by Alloy's Kubernetes log discovery. Grafana accesses backend
-APIs using gateway-mediated Authentik JWTs; backend SecurityPolicies forward
-the `orgID` claim as `X-Scope-OrgID` where configured.
+ApplicationSet. Alloy's Kubernetes log discovery selects pods labeled
+`logs=loki-myloginspace`; Loki and Loki Canary deliberately omit this opt-in
+label so Loki does not ingest its own logs. Grafana accesses backend APIs using
+gateway-mediated Authentik JWTs; backend SecurityPolicies forward the `orgID`
+claim as `X-Scope-OrgID` where configured.
 
 The current Alloy log writer points at a fixed Loki address in
 [`Collectors/values.yaml`](Collectors/values.yaml), while the public query API
