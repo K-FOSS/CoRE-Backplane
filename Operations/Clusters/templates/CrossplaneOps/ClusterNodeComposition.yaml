@@ -91,8 +91,6 @@ spec:
               deletionPolicy: Orphan
               forProvider:
                 source: Inline
-                initArgs:
-                  - '-upgrade'
                 varmap:
                   ipAddresses:
                     {{- range .observed.composite.resource.spec.networks }}
@@ -959,15 +957,39 @@ spec:
                 {{ $clusterK8sVersion = .observed.composite.resource.spec.overrides.version.kubernetes }}
                 {{- end }}
                 {{ $defaultKubeletConfig := dict "maxPods" 256 "featureGates" (dict "UserNamespacesSupport" true) }}
+                # TODO: REDO the service and pod IPAM with Cilium pools or some shit
+                {{ $defaultKubeletClusterDNS := list }}
+                {{- $clusterServicev4 := "" }}
+                {{- $clusterServicev6 := "" }}
+                {{- range $index, $prefix := $clusterCustomResource.status.atProvider.manifest.spec.networks.service }}
+                {{- if (not (contains ":" $prefix)) }}
+                {{- $clusterServicev4 = $prefix }}
+                {{- $defaultKubeletClusterDNS append printf "%s" (regexReplaceAll "((\d{1,3}(\.)){3})(\d{1,3})/([1-2][0-9])" $prefix "${1}.10") }}
+                {{- else }}
+                # TODO
+                {{- end }}
                 {{ $clusterKubeletConfig := dict }}
-                {{- if and $clusterCustomResource.status.atProvider.manifest.spec.kubelet $clusterCustomResource.status.atProvider.manifest.spec.kubelet.config }}
+                {{ $clusterKubeletDNSConfig := dict }}
+                {{- if and $clusterCustomResource.status.atProvider.manifest.spec.kubelet }}
+                {{- if $clusterCustomResource.status.atProvider.manifest.spec.kubelet.clusterDNS }}
+                {{ $clusterKubeletDNSConfig = $clusterCustomResource.status.atProvider.manifest.spec.kubelet.clusterDNS }}
+                {{- end }}
+                {{- if $clusterCustomResource.status.atProvider.manifest.spec.kubelet.config }}
                 {{ $clusterKubeletConfig = $clusterCustomResource.status.atProvider.manifest.spec.kubelet.config }}
                 {{- end }}
+                {{- end }}
                 {{ $nodeKubeletConfig := dict }}
-                {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.kubelet .observed.composite.resource.spec.overrides.kubelet.config }}
+                {{ $nodeKubeletClusterDNS := dict }}
+                {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.kubelet }}
+                {{- if .observed.composite.resource.spec.overrides.kubelet.clusterDNS }}
+                {{ $nodeKubeletClusterDNS = .observed.composite.resource.spec.overrides.kubelet.clusterDNS }}
+                {{- end }}
+                {{- if .observed.composite.resource.spec.overrides.kubelet.config }}
                 {{ $nodeKubeletConfig = .observed.composite.resource.spec.overrides.kubelet.config }}
                 {{- end }}
+                {{- end }}
                 {{ $kubeletConfig := mergeOverwrite (deepCopy $defaultKubeletConfig) $clusterKubeletConfig $nodeKubeletConfig }}
+                {{ $kubeletClusterDNS := mergeOverwrite (deepCopy $defaultKubeletClusterDNS) $clusterKubeletDNSConfig $nodeKubeletClusterDNS }}
                 {{ $loggingDestinations := default (list) $clusterCustomResource.status.atProvider.manifest.spec.logging.destinations }}
                 {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.logging .observed.composite.resource.spec.overrides.logging.destinations }}
                 {{ $loggingDestinations = concat $loggingDestinations .observed.composite.resource.spec.overrides.logging.destinations }}
@@ -1251,6 +1273,7 @@ spec:
                         kind       = "KubeletConfig"
                         image      = "ghcr.io/siderolabs/kubelet:{{ $clusterK8sVersion }}"
                         config     = {{ $kubeletConfig | toJson }}
+                        clusterDNS = {{ $kubeletClusterDNS | toJson }}
                       },
                         length(local.legacy-kubelet-extra-args) > 0 ? { extraArgs = local.legacy-kubelet-extra-args } : {},
                         length(local.legacy-kubelet-cluster-dns) > 0 ? { clusterDNS = local.legacy-kubelet-cluster-dns } : {},
