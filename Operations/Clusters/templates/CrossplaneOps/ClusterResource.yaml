@@ -393,6 +393,18 @@ spec:
                   description: 'Configure kubelet on every node in the cluster'
 
                   properties:
+                    clusterDNS:
+                      type: array
+
+                      description: 'Configure kubelet clusterDNS used by pods managed by Kubelet on every node in the cluster'
+
+                      items:
+                        type: string
+                      
+                      x-kubernetes-validations:
+                        - rule: 'self.size() <= 3'
+                          message: 'clusterDNS can have at most 3 entries'
+
                     config:
                       type: object
 

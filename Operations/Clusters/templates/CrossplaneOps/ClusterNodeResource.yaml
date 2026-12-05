@@ -776,6 +776,18 @@ spec:
                       description: 'Override kubelet configuration for the node'
 
                       properties:
+                        clusterDNS:
+                          type: array
+
+                          description: Override the cluster DNS servers for pods managed by kubelet on this node
+
+                          items:
+                            type: string
+                          
+                          x-kubernetes-validations:
+                            - rule: 'self.size() <= 3'
+                              message: 'clusterDNS can have at most 3 entries'
+
                         config:
                           type: object
 
