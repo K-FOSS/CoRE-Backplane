@@ -1,3 +1,4 @@
+{{- if .Values.providers.vcluster.enabled }}
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
 kind: InfrastructureProvider
 metadata:
@@ -5,7 +6,8 @@ metadata:
   namespace: capi-system
 spec:
   # version matches a published CAPVC release (clusterctl can install it)
-  version: v0.3.0-alpha.2
+  version: {{ .Values.providers.vcluster.version }}
   # (optional) fetch from a custom URL/registry if you mirror artifacts:
   # fetchConfig:
   #   url: https://github.com/loft-sh/cluster-api-provider-vcluster/releases
+{{- end }}
