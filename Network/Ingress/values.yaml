@@ -18,6 +18,41 @@ tracing:
   # Keep the shared gateway sample rate low; route policies can raise it.
   samplingRate: 10
 
+tls:
+  # Prefer Envoy's native hybrid ML-KEM-768/X25519 exchange and retain
+  # classical groups for clients and backends that do not support ML-KEM.
+  alpnProtocols:
+    - 'h2'
+    - 'http/1.1'
+  ecdhCurves:
+    - 'X25519MLKEM768'
+    - 'X25519'
+    - 'P-256'
+  signatureAlgorithms:
+    - 'ecdsa_secp256r1_sha256'
+    - 'ecdsa_secp384r1_sha384'
+    - 'ecdsa_secp521r1_sha512'
+    - 'rsa_pss_rsae_sha256'
+    - 'rsa_pss_rsae_sha384'
+    - 'rsa_pss_rsae_sha512'
+    - 'rsa_pss_pss_sha256'
+    - 'rsa_pss_pss_sha384'
+    - 'rsa_pss_pss_sha512'
+    - 'rsa_pkcs1_sha256'
+    - 'rsa_pkcs1_sha384'
+    - 'rsa_pkcs1_sha512'
+  ciphers:
+    - 'ECDHE-ECDSA-AES128-GCM-SHA256'
+    - 'ECDHE-RSA-AES128-GCM-SHA256'
+    - 'ECDHE-ECDSA-AES256-GCM-SHA384'
+    - 'ECDHE-RSA-AES256-GCM-SHA384'
+  maxVersion: '1.3'
+  minVersion: '1.2'
+  session:
+    resumption:
+      stateless: {}
+      stateful: {}
+
 gateway:
   service:
     labels:

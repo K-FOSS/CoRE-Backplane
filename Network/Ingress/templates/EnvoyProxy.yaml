@@ -3,6 +3,12 @@ kind: EnvoyProxy
 metadata:
   name: envoy-{{ .Values.tenant }}
 spec:
+  backendTLS:
+    ecdhCurves:
+      {{- range .Values.tls.ecdhCurves }}
+      - {{ . | squote }}
+      {{- end }}
+
   mergeType: StrategicMerge
   shutdown:
     drainTimeout: '120s'
