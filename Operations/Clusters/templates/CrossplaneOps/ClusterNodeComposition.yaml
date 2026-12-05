@@ -961,12 +961,11 @@ spec:
                 {{ $defaultKubeletClusterDNS := list }}
                 {{- $clusterServicev4 := "" }}
                 {{- $clusterServicev6 := "" }}
-                {{- range $index, $prefix := $clusterCustomResource.status.atProvider.manifest.spec.networks.service }}
-                {{- if (not (contains ":" $prefix)) }}
-                {{- $clusterServicev4 = $prefix }}
-                {{- $defaultKubeletClusterDNS append printf "%s" (regexReplaceAll "((\d{1,3}(\.)){3})(\d{1,3})/([1-2][0-9])" $prefix "${1}.10") }}
-                {{- else }}
-                # TODO
+                {{- range $prefix := $clusterCustomResource.status.atProvider.manifest.spec.networks.service }}
+                  {{- if not (contains ":" $prefix) }}
+                    {{- $dnsIP := regexReplaceAll "[0-9]+/[0-9]+$" $prefix "10" }}
+                    {{- $defaultKubeletClusterDNS = append $defaultKubeletClusterDNS $dnsIP }}
+                  {{- end }}
                 {{- end }}
                 {{ $clusterKubeletConfig := dict }}
                 {{ $clusterKubeletDNSConfig := dict }}
@@ -989,7 +988,13 @@ spec:
                 {{- end }}
                 {{- end }}
                 {{ $kubeletConfig := mergeOverwrite (deepCopy $defaultKubeletConfig) $clusterKubeletConfig $nodeKubeletConfig }}
-                {{ $kubeletClusterDNS := mergeOverwrite (deepCopy $defaultKubeletClusterDNS) $clusterKubeletDNSConfig $nodeKubeletClusterDNS }}
+                {{- $kubeletClusterDNS := $defaultKubeletClusterDNS }}
+                {{- if $clusterKubeletDNSConfig }}
+                  {{- $kubeletClusterDNS = $clusterKubeletDNSConfig }}
+                {{- end }}
+                {{- if $nodeKubeletClusterDNS }}
+                  {{- $kubeletClusterDNS = $nodeKubeletClusterDNS }}
+                {{- end }}
                 {{ $loggingDestinations := default (list) $clusterCustomResource.status.atProvider.manifest.spec.logging.destinations }}
                 {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.logging .observed.composite.resource.spec.overrides.logging.destinations }}
                 {{ $loggingDestinations = concat $loggingDestinations .observed.composite.resource.spec.overrides.logging.destinations }}
