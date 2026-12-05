@@ -1,0 +1,26 @@
+{{- if .Values.garage.enabled }}
+{{- range .Values.garage.localStorageNodes }}
+---
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageNode
+metadata:
+  name: {{ .name | squote }}
+  namespace: {{ $.Release.Namespace | squote }}
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  clusterRef:
+    name: {{ $.Values.garage.name | squote }}
+  nodeId: {{ .nodeId | squote }}
+  zone: {{ $.Values.region | squote }}
+  capacity: {{ .capacity | squote }}
+  gateway: false
+  storage:
+    data:
+      size: {{ .dataSize | quote }}
+      storageClassName: {{ printf "garage-mimir-%s-data" $.Values.region | squote }}
+    metadata:
+      size: {{ $.Values.garage.metadataSize | quote }}
+      storageClassName: {{ printf "garage-mimir-%s-metadata" $.Values.region | squote }}
+{{- end }}
+{{- end }}

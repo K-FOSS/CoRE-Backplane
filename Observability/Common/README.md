@@ -26,13 +26,22 @@ buckets/key through the User Composition.
 
 ## Garage cluster and data flow
 
-The chart creates a three-replica Auto-managed Garage storage cluster with replication
-factor `3`. Each Garage node requests a `20Gi` Longhorn data PVC and a `2Gi`
-metadata PVC. The data StorageClass uses one Longhorn replica so Garage's
-three object copies provide the data replication; the metadata class uses two
-Longhorn replicas. PVC reclaim and Garage PVC retention policies are both
-`Retain`. Review capacity before sync; this configuration requests 66Gi of
-PVC capacity and Longhorn will additionally allocate metadata replicas.
+The chart creates a three-node manually declared Garage storage cluster with
+replication factor `3`. The six active local node identities are injected by the
+[Observability Common ApplicationSet](../../Apps/Observability/Common.yaml) and rendered by
+[`GarageStorageNodes.yaml`](templates/GarageStorageNodes.yaml): three in YXL and
+three in YVR. Each node requests a `50Gi` metadata PVC; data PVC sizes and
+capacities preserve the live node configuration, including the YVR
+`storage-1` node's `50Gi` data capacity. The data StorageClass uses one
+Longhorn replica so Garage's three object copies provide data replication; the
+metadata class uses two Longhorn replicas. PVC reclaim and Garage PVC retention
+policies are both `Retain`. Review capacity before sync; the normal YXL render
+requests 210Gi of PVC capacity, while YVR requests 240Gi because its
+`storage-1` data PVC is 50Gi.
+The Garage operator reconciles these explicitly declared `GarageNode` resources
+and their StatefulSets; `GarageCluster.storage.replicas: 0` disables the
+competing generated default node group. The chart also templates the three
+cross-site YVR `GarageNode` resources registered on the YXL writer.
 The Garage Operator applies a hostname topology-spread constraint with
 `maxSkew: 1` to storage nodes, requiring eligible nodes to distribute replicas
 across distinct Talos hosts. If fewer than three hosts can schedule the pods,

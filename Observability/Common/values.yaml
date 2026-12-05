@@ -13,11 +13,9 @@ garage:
   zone: 'yxl'
   image: 'dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020'
   replicationFactor: 3
-  storageReplicas: 3
+  storageReplicas: 0
   dataSize: '20Gi'
-  metadataSize: '2Gi'
-  dataStorageClass: 'garage-mimir-yxl-data'
-  metadataStorageClass: 'garage-mimir-yxl-metadata'
+  metadataSize: '50Gi'
   secretStoreRef:
     kind: 'ClusterSecretStore'
     name: 'mainvault-core'
@@ -35,6 +33,7 @@ garage:
           matchLabels:
             garage.rajsingh.info/cluster: 'observability-garage'
             garage.rajsingh.info/tier: 'storage'
+  localStorageNodes: []
   tls:
     enabled: true
     serviceName: 'observability-garage-s3'
@@ -45,19 +44,7 @@ garage:
     enabled: true
     writerRegion: 'yxl'
     adminHostnameSuffix: 'mylogin.space'
-    remoteStorageNodes:
-      - name: 'observability-garage-yvr-storage-0'
-        ordinal: '0'
-        nodeId: '4f8cf6f31d74ee98445883d75033b3e8ffde72131a457c90a4625c773b58fbd2'
-        hostname: 'garage-yvr-storage-0.core-home1-talos-prod.home1.yvr.mylogin.space'
-      - name: 'observability-garage-yvr-storage-1'
-        ordinal: '1'
-        nodeId: '125cfa8e1c64fa812e8e0284696e51525fb910164f3fc4ad00e244201dbc9578'
-        hostname: 'garage-yvr-storage-1.core-home1-talos-prod.home1.yvr.mylogin.space'
-      - name: 'observability-garage-yvr-storage-2'
-        ordinal: '2'
-        nodeId: 'ebeb2ff54d5a3442b64527fa02a3f8169818876894426d7d1a5280fe6cfce4fa'
-        hostname: 'garage-yvr-storage-2.core-home1-talos-prod.home1.yvr.mylogin.space'
+    remoteStorageNodes: []
 
 garageUI:
   enabled: true

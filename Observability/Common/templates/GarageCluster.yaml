@@ -15,7 +15,7 @@ spec:
     zoneRedundancyMode: 'AtLeast'
     zoneRedundancyMinZones: 2
   deletionPolicy: 'Drain'
-  layoutPolicy: {{ if eq .Values.region .Values.garage.federation.writerRegion }}'Auto'{{ else }}'Manual'{{ end }}
+  layoutPolicy: 'Manual'
   {{- if .Values.garage.federation.enabled }}
   layoutManagement:
     autoApply: true
@@ -56,10 +56,10 @@ spec:
     replicas: {{ int .Values.garage.storageReplicas }}
     metadata:
       size: {{ .Values.garage.metadataSize | quote }}
-      storageClassName: {{ if eq .Values.region "yxl" }}{{ .Values.garage.metadataStorageClass | squote }}{{ else }}'garage-mimir-yvr-metadata'{{ end }}
+      storageClassName: {{ printf "garage-mimir-%s-metadata" .Values.region | squote }}
     data:
       size: {{ .Values.garage.dataSize | quote }}
-      storageClassName: {{ if eq .Values.region "yxl" }}{{ .Values.garage.dataStorageClass | squote }}{{ else }}'garage-mimir-yvr-data'{{ end }}
+      storageClassName: {{ printf "garage-mimir-%s-data" .Values.region | squote }}
     pvcRetentionPolicy:
       whenDeleted: 'Retain'
       whenScaled: 'Retain'
