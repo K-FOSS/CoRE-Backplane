@@ -293,6 +293,12 @@ data:
         }), PoolAction('k8gb')),
     {{- end }}
     {{- if gt (len .Values.dnsdist.authoritative.zones) 0 }}
+        -- Internal authoritative zones are served by ns-core. Mark these
+        -- queries as checking-disabled before selecting that backend so a
+        -- validating path does not reject an internal answer as DNSSEC bogus.
+        newRuleAction(QNameSuffixRule({
+    {{- range $index, $zone := .Values.dnsdist.authoritative.zones }}{{ if $index }}, {{ end }}'{{ $zone }}'{{ end }}
+        }), SetDisableValidationAction()),
         newRuleAction(QNameSuffixRule({
     {{- range $index, $zone := .Values.dnsdist.authoritative.zones }}{{ if $index }}, {{ end }}'{{ $zone }}'{{ end }}
         }), PoolAction('authoritative')),
