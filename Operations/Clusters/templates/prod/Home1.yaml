@@ -67,12 +67,13 @@ spec:
         - 172.31.193.254
         - 10.1.20.21
         - time.cloudflare.com
+        - 'syncmy.date'
 
   networks:
     cni:
       cilium:
         configOverrides:
-          enable-ipv6: 'true'
+          enable-ipv6: 'false'
           mtu: '9000'
     pod:
       ipv4:
@@ -99,7 +100,6 @@ spec:
             - subnet: 10.1.1.153/32
               pool: 10.1.1.153/32
               aggregation: default
-
 
         - name: core-anycast
           pools:
@@ -132,10 +132,9 @@ spec:
               subnet: 10.1.1.19/32
 
   kubelet:
-    config:
-      clusterDNS:
-        - 10.44.4.10
-        - 10.1.1.53
+    clusterDNS:
+      - 10.44.4.10
+      - 10.1.1.53
 
   controlplane:
     ipAddress: kubernetes.default.svc.k8s.home1.resolvemy.host
