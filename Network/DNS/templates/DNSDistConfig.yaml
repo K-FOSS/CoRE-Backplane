@@ -14,6 +14,23 @@
     {{- $k8gbHost := trimSuffix ":53" $k8gbBackend }}
     {{- $recursiveHost := trimSuffix ":53" $recursiveBackend }}
 
+    {{- $kubernetes := .Values.dnsdist.kubernetes | default dict }}
+    {{- $searchDomainCompatibility := .Values.dnsdist.searchDomainCompatibility | default dict }}
+    {{- $authoritativeDNSSEC := .Values.dnsdist.authoritative.dnssec | default dict }}
+    {{- $authoritativeDNSSECDisabledZones := $authoritativeDNSSEC.disableValidationZones | default list }}
+
+    {{- $kubernetesZones := list }}
+
+    {{- range $kubernetes.zones }}
+      {{- $kubernetesZones = append $kubernetesZones (printf "%s." (trimSuffix "." .)) }}
+    {{- end }}
+
+    {{- if and $kubernetes.includeClusterDomain .Values.cluster.kubernetesDomain }}
+      {{- $kubernetesZones = append $kubernetesZones (printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain)) }}
+    {{- end }}
+
+    {{- $kubernetesZones = uniq $kubernetesZones }}
+
 data:
   recursor.yml: |
     incoming:
@@ -54,6 +71,10 @@ data:
 
     dnssec:
       validation: {{ .Values.dnsdist.recursor.dnssecValidation | quote }}
+      {{- with .Values.dnsdist.recursor.dnssecNegativeTrustAnchors }}
+      negative_trustanchors:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 
     webservice:
       webserver: {{ .Values.dnsdist.metrics.enabled }}
@@ -156,14 +177,14 @@ data:
   {{- end }}
 
   dnsdist.conf: |
-    -- PowerDNS dnsdist is the public DNS front door. Routing is deliberately
-    -- explicit so the public Service cannot become an open recursive resolver.
+    -- PowerDNS dnsdist is the public DNS front door.
+    -- Recursive access is controlled by the configured routing rules.
 
     setLocal('{{ .Values.dnsdist.listenAddress }}:{{ .Values.dnsdist.port }}')
     setACL({'0.0.0.0/0', '::/0'})
 
-    -- Return explicit failures instead of silently dropping requests when
-    -- no healthy backend is available in the selected pool.
+    -- Return explicit failures instead of silently dropping requests
+    -- when no healthy backend is available in the selected pool.
 
     setServFailWhenNoServer(true)
     setRoundRobinFailOnNoServer(true)
@@ -221,10 +242,12 @@ data:
       end
     end
 
-    local authoritativeHealthCheckName = '{{ .Values.dnsdist.authoritative.healthCheckName }}'
+    local authoritativeHealthCheckName = {{ .Values.dnsdist.authoritative.healthCheckName | quote }}
     local authoritativeResolutionPending = false
     local recursiveResolutionPending = false
     local authoritativeRefreshCount = 0
+
+    -- Dynamically synchronize authoritative ns-core backends.
 
     local function syncAuthoritativeBackends(_, addresses)
       authoritativeResolutionPending = false
@@ -279,10 +302,12 @@ data:
       authoritativeResolutionPending = true
 
       getAddressInfo(
-        '{{ $authoritativeHost }}',
+        {{ $authoritativeHost | quote }},
         syncAuthoritativeBackends
       )
     end
+
+    -- Dynamically synchronize PowerDNS Recursor backends.
 
     local function syncRecursiveBackends(_, addresses)
       recursiveResolutionPending = false
@@ -340,36 +365,46 @@ data:
       recursiveResolutionPending = true
 
       getAddressInfo(
-        '{{ $recursiveHost }}',
+        {{ $recursiveHost | quote }},
         syncRecursiveBackends
       )
     end
 
-    refreshAuthoritativeBackends()
-    refreshRecursiveBackends()
+    -- Discover authoritative backend replicas.
 
-    -- Network/NS discovery is a headless Service: each ready PowerDNS Pod is
-    -- an independent backend, so dnsdist can health-check and balance replicas.
+    refreshAuthoritativeBackends()
+
+    {{- if .Values.dnsdist.recursive.enabled }}
+    -- Discover recursive backend replicas.
+
+    refreshRecursiveBackends()
+    {{- end }}
+
+    -- Register the delegated K8GB DNS backend.
 
     addBackend(
-      '{{ $k8gbHost }}',
+      {{ $k8gbHost | quote }},
       'k8gb',
       'k8gb',
       'SOA',
       nil,
-      '{{ .Values.dnsdist.k8gb.healthCheckName }}'
+      {{ .Values.dnsdist.k8gb.healthCheckName | quote }}
     )
 
-    -- Kubernetes DNS forwarding backend.
+    {{- if $kubernetes.enabled }}
+    -- Register the site-local Kubernetes DNS forwarding backend.
 
     addHealthCheckedBackend({
-      address='10.44.4.10:53',
+      address={{ required "dnsdist.kubernetes.backend is required when Kubernetes forwarding is enabled" $kubernetes.backend | quote }},
       name='kubernetes-coredns',
       pool='kubernetes',
-      checkType='SOA',
-      checkName='cluster.local.',
+      checkType={{ $kubernetes.healthCheckType | default "SOA" | quote }},
+      checkName={{ $kubernetes.healthCheckName | default "cluster.local." | quote }},
       mustResolve=true
     })
+    {{- end }}
+
+    -- Load and apply query and response routing policies.
 
     dofile('/etc/dnsdist/rules.lua')
     applyRoutingRules()
@@ -383,54 +418,73 @@ data:
         authoritativeRefreshCount = 0
 
         refreshAuthoritativeBackends()
+
+        {{- if .Values.dnsdist.recursive.enabled }}
         refreshRecursiveBackends()
+        {{- end }}
       end
     end
 
   rules.lua: |
-    -- Normalize selected NODATA responses so resolvers such as musl
+    {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
+    -- Normalize selected NODATA responses so clients such as musl
     -- continue processing their DNS search domains.
+    --
+    -- Preserve the existing authority SOA and other packet contents.
+    -- Clear the AD bit because the response has been modified.
 
     local function rewriteSearchDomainNodata(dr)
       local header = dr:getHeader()
 
       header:setAD(false)
       dr:setHeader(header)
+
       dr.rcode = DNSRCode.NXDOMAIN
 
       return DNSResponseAction.None, ""
     end
+    {{- end }}
 
     function applyRoutingRules()
       setRules({
-        -- Forward internal Kubernetes DNS zones to CoreDNS.
+        {{- if and $kubernetes.enabled $kubernetesZones }}
+
+          {{- if $kubernetes.allowedNetworks }}
+        -- Forward internal Kubernetes DNS zones to site-local CoreDNS.
 
         newRuleAction(
           AndRule({
             QNameSuffixRule({
-              'cluster.local.',
-              {{ printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain) | quote }},
+              {{- range $kubernetesZones }}
+              {{ . | quote }},
+              {{- end }}
             }),
             NetmaskGroupRule({
-              '10.0.0.0/8',
-              '172.16.0.0/12',
-              '192.168.0.0/16',
-              '100.64.0.0/10',
-              'fc00::/7'
+              {{- range $kubernetes.allowedNetworks }}
+              {{ . | quote }},
+              {{- end }}
             })
           }),
           PoolAction('kubernetes')
         ),
+          {{- end }}
 
+        {{- end }}
+
+        {{- if $kubernetesZones }}
         -- Prevent unauthorized clients from resolving Kubernetes zones.
+        -- Also refuse these zones when local forwarding is disabled,
+        -- rather than leaking private names into public recursion.
 
         newRuleAction(
           QNameSuffixRule({
-            'cluster.local.',
-            {{ printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain) | quote }},
+            {{- range $kubernetesZones }}
+            {{ . | quote }},
+            {{- end }}
           }),
           RCodeAction(DNSRCode.REFUSED)
         ),
+        {{- end }}
 
         {{- range (default (list) .Values.dnsdist.hostOverrides) }}
         -- Static host override.
@@ -456,8 +510,9 @@ data:
         ),
         {{- end }}
 
-        {{- if gt (len .Values.dnsdist.k8gb.zones) 0 }}
+        {{- if .Values.dnsdist.k8gb.zones }}
         -- Route delegated global service discovery zones to K8GB.
+        -- These rules take precedence over parent authoritative zones.
 
         newRuleAction(
           QNameSuffixRule({
@@ -469,18 +524,38 @@ data:
         ),
         {{- end }}
 
-        {{- if gt (len .Values.dnsdist.authoritative.zones) 0 }}
-        -- Internal authoritative zones are served by ns-core. Mark these
-        -- queries as checking-disabled before selecting that backend.
+        {{- if .Values.dnsdist.authoritative.zones }}
+
+          {{- if $authoritativeDNSSECDisabledZones }}
+        -- Set the Checking Disabled bit for explicitly configured
+        -- authoritative DNSSEC exception zones.
+        --
+        -- The query must match BOTH the DNSSEC exception list and
+        -- the authoritative routing list.
+        --
+        -- Kubernetes and K8GB routing have already been evaluated.
+        -- Matching queries proceed directly to the ns-core pool.
+        --
+        -- Ordinary recursive internet queries are not affected.
 
         newRuleAction(
-          QNameSuffixRule({
-            {{- range .Values.dnsdist.authoritative.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
+          AndRule({
+            QNameSuffixRule({
+              {{- range $authoritativeDNSSECDisabledZones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }),
+            QNameSuffixRule({
+              {{- range .Values.dnsdist.authoritative.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            })
           }),
           SetDisableValidationAction()
         ),
+          {{- end }}
+
+        -- Route configured authoritative zones directly to ns-core.
 
         newRuleAction(
           QNameSuffixRule({
@@ -494,7 +569,7 @@ data:
 
         {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks .Values.dnsdist.cnameFilter.sourceNetworks }}
         -- Replace client-supplied ECS with the actual client address.
-        -- Recursor's outgoing allow list is empty, so ECS stays internal.
+        -- Recursor's outgoing ECS allow list is empty.
 
         newRuleAction(
           NetmaskGroupRule({
@@ -516,7 +591,8 @@ data:
         {{- end }}
 
         {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks }}
-        -- Restrict recursive DNS to the configured client networks.
+        -- Route configured client networks to the recursive pool.
+        -- PowerDNS Recursor performs normal DNSSEC validation.
 
         newRuleAction(
           NetmaskGroupRule({
@@ -529,6 +605,7 @@ data:
         {{- end }}
 
         -- Default to the authoritative pool.
+        -- This preserves public authoritative DNS service.
 
         newRuleAction(
           AllRule(),
@@ -540,50 +617,68 @@ data:
 
       clearResponseRules()
 
-      {{- if and .Values.cluster.datacenter .Values.cluster.region }}
-      -- Normalize selected NODATA responses beneath the local site
-      -- search domain.
+      {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
+      -- Normalize selected NODATA responses beneath explicitly
+      -- configured DNS search domains.
       --
-      -- Restrict the policy to:
-      --   * Private client networks.
-      --   * A and AAAA queries.
-      --   * NOERROR responses with no answers.
-      --   * Negative responses containing an authority SOA.
-      --   * Responses without the DNSSEC OK bit.
-      --   * Names containing more than five labels.
+      -- Matching conditions:
+      --   * Configured search-domain suffix.
+      --   * Configured client source network.
+      --   * A or AAAA query.
+      --   * NOERROR response.
+      --   * Empty answer section.
+      --   * One SOA record in the authority section.
+      --   * Configured minimum number of DNS labels.
       --
-      -- QNameLabelsCountRule matches outside the supplied range.
+      -- QNameLabelsCountRule matches outside the specified range.
 
       addResponseAction(
         AndRule({
           QNameSuffixRule({
-            {{ printf "%s.%s.resolvemy.host." .Values.cluster.datacenter .Values.cluster.region | quote }},
+            {{- range $searchDomainCompatibility.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
+            {{- end }}
           }),
           NetmaskGroupRule({
-            '10.0.0.0/8',
-            '172.16.0.0/12',
-            '192.168.0.0/16',
-            '100.64.0.0/10',
-            'fc00::/7'
+            {{- range $searchDomainCompatibility.sourceNetworks }}
+            {{ . | quote }},
+            {{- end }}
           }),
           OrRule({
             QTypeRule(DNSQType.A),
             QTypeRule(DNSQType.AAAA)
           }),
           RCodeRule(DNSRCode.NOERROR),
+
+          -- Require an empty answer section.
+
           RecordsCountRule(
             1,
             0,
             0
           ),
+
+          -- Require one SOA in the authority section.
+
           RecordsTypeCountRule(
             2,
             DNSQType.SOA,
             1,
             1
           ),
+
+          {{- if $searchDomainCompatibility.excludeDNSSEC }}
+          -- Do not rewrite responses carrying the DNSSEC OK bit.
+
           NotRule(DNSSECRule()),
-          QNameLabelsCountRule(0, 5)
+          {{- end }}
+
+          -- Match names containing at least minimumLabels labels.
+
+          QNameLabelsCountRule(
+            0,
+            {{ sub ($searchDomainCompatibility.minimumLabels | default 7) 1 }}
+          )
         }),
         LuaResponseAction(rewriteSearchDomainNodata),
         {
@@ -592,9 +687,19 @@ data:
       )
       {{- end }}
 
+      -- Default backend selection policy.
+
       setServerPolicy(firstAvailable)
+
+      -- Balance traffic across healthy authoritative backend replicas.
+
       setPoolServerPolicy(roundrobin, 'authoritative')
+
+      {{- if .Values.dnsdist.recursive.enabled }}
+      -- Balance traffic across healthy recursive backend replicas.
+
       setPoolServerPolicy(roundrobin, 'recursive')
+      {{- end }}
     end
 
     {{- if .Values.dnsdist.metrics.enabled }}

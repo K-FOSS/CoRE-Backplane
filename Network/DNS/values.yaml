@@ -45,6 +45,11 @@ dnsdist:
     healthCheckName: 'mylogin.social.'
     zones:
       - 'mylogin.social.'
+      - 'resolvemy.host.'
+    dnssec:
+      disableValidationZones:
+        - 'mylogin.social.'
+        - 'resolvemy.host.'
   k8gb:
     backend: ''
     healthCheckName: 'resolvemy.host.'
@@ -65,7 +70,12 @@ dnsdist:
       - '192.168.0.0/16'
       - '100.64.0.0/10'
       - 'fc00::/7'
-
+  searchDomainCompatibility:
+    enabled: false
+    zones: []
+    sourceNetworks: []
+    minimumLabels: 7
+    excludeDNSSEC: true
   recursive:
     enabled: true
     backend: ''
