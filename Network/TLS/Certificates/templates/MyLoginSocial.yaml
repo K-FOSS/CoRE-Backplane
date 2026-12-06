@@ -1,0 +1,18 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: myloginsocial-default-certificates
+spec:
+  secretName: myloginsocial-default-certificates
+  additionalOutputFormats:
+    - type: CombinedPEM
+
+  privateKey:
+{{ toYaml .Values.privateKey | nindent 4 }}
+
+  commonName: mylogin.social
+  dnsNames:
+    - mylogin.social
+    - '*.mylogin.social'
+  issuerRef:
+{{ toYaml .Values.issuerRef | nindent 4 }}
