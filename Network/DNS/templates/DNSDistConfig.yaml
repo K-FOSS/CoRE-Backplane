@@ -27,7 +27,7 @@ data:
       max_tcp_clients: {{ .Values.dnsdist.recursor.maxTcpClients }}
       max_tcp_per_client: {{ .Values.dnsdist.recursor.maxTcpPerClient }}
       max_tcp_queries_per_connection: {{ .Values.dnsdist.recursor.maxTcpQueriesPerConnection }}
-      max_concurrent_requests_per_tcp_connection: {{ .Values.dnsdist.recursor.maxConcurrentRequestsPerTCPConnection | default .Values.dnsdist.recursor.maxConcurrentRequestsPerTcpConnection }}
+      max_concurrent_requests_per_tcp_connection: {{ .Values.dnsdist.recursor.maxConcurrentRequestsPerTcpConnection }}
       tcp_fast_open: {{ .Values.dnsdist.recursor.tcpFastOpenQueue }}
       reuseport: {{ .Values.dnsdist.recursor.reusePort }}
       pdns_distributes_queries: false
@@ -81,18 +81,23 @@ data:
 
     {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
     local cnameFilterSourceNetworks = newNMG({
-      {{- range $index, $network := .Values.dnsdist.cnameFilter.sourceNetworks }}
-        {{- if $index }}, {{ end }}{{ $network | quote }}
+      {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
+      {{ . | quote }},
       {{- end }}
     })
     {{- end }}
 
     function postresolve(dq)
-      if dq.qtype ~= pdns.A then return false end
+      if dq.qtype ~= pdns.A then
+        return false
+      end
 
       {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
       local sourceSubnet = dq:getEDNSSubnet()
-      if not sourceSubnet or sourceSubnet:empty() or not cnameFilterSourceNetworks:match(sourceSubnet:getNetwork()) then return false end
+
+      if not sourceSubnet or sourceSubnet:empty() or not cnameFilterSourceNetworks:match(sourceSubnet:getNetwork()) then
+        return false
+      end
       {{- end }}
 
       local records = dq:getRecords()
@@ -123,7 +128,15 @@ data:
       end
 
       if k8gbAnswer then
-        pdnslog('Rewriting K8GB A answer for ' .. dq.qname:toString() .. ' from ' .. table.concat(originalAddresses, ', ') .. ' to ' .. cnameFilterAddress, pdns.loglevels.Info)
+        pdnslog(
+          'Rewriting K8GB A answer for ' ..
+          dq.qname:toString() ..
+          ' from ' ..
+          table.concat(originalAddresses, ', ') ..
+          ' to ' ..
+          cnameFilterAddress,
+          pdns.loglevels.Info
+        )
       end
 
       local retained = {}
@@ -148,6 +161,12 @@ data:
 
     setLocal('{{ .Values.dnsdist.listenAddress }}:{{ .Values.dnsdist.port }}')
     setACL({'0.0.0.0/0', '::/0'})
+
+    -- Return explicit failures instead of silently dropping requests when
+    -- no healthy backend is available in the selected pool.
+
+    setServFailWhenNoServer(true)
+    setRoundRobinFailOnNoServer(true)
 
     local pendingBackendHealthChecks = {}
 
@@ -369,6 +388,19 @@ data:
     end
 
   rules.lua: |
+    -- Normalize selected NODATA responses so resolvers such as musl
+    -- continue processing their DNS search domains.
+
+    local function rewriteSearchDomainNodata(dr)
+      local header = dr:getHeader()
+
+      header:setAD(false)
+      dr:setHeader(header)
+      dr.rcode = DNSRCode.NXDOMAIN
+
+      return DNSResponseAction.None, ""
+    end
+
     function applyRoutingRules()
       setRules({
         -- Forward internal Kubernetes DNS zones to CoreDNS.
@@ -377,7 +409,7 @@ data:
           AndRule({
             QNameSuffixRule({
               'cluster.local.',
-              {{ printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain) | quote }}
+              {{ printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain) | quote }},
             }),
             NetmaskGroupRule({
               '10.0.0.0/8',
@@ -395,19 +427,21 @@ data:
         newRuleAction(
           QNameSuffixRule({
             'cluster.local.',
-            {{ printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain) | quote }}
+            {{ printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain) | quote }},
           }),
           RCodeAction(DNSRCode.REFUSED)
         ),
 
         {{- range (default (list) .Values.dnsdist.hostOverrides) }}
+        -- Static host override.
+
         newRuleAction(
           {{- if .sourceNetworks }}
           AndRule({
             QNameRule({{ printf "%s." (trimSuffix "." .hostname) | quote }}),
             NetmaskGroupRule({
-              {{- range $index, $network := .sourceNetworks }}
-                {{- if $index }}, {{ end }}{{ $network | quote }}
+              {{- range .sourceNetworks }}
+              {{ . | quote }},
               {{- end }}
             })
           }),
@@ -415,18 +449,20 @@ data:
           QNameRule({{ printf "%s." (trimSuffix "." .hostname) | quote }}),
           {{- end }}
           SpoofAction({
-            {{- range $index, $address := .addresses }}
-              {{- if $index }}, {{ end }}{{ $address | quote }}
+            {{- range .addresses }}
+            {{ . | quote }},
             {{- end }}
           })
         ),
         {{- end }}
 
         {{- if gt (len .Values.dnsdist.k8gb.zones) 0 }}
+        -- Route delegated global service discovery zones to K8GB.
+
         newRuleAction(
           QNameSuffixRule({
-            {{- range $index, $zone := .Values.dnsdist.k8gb.zones }}
-              {{- if $index }}, {{ end }}{{ $zone | quote }}
+            {{- range .Values.dnsdist.k8gb.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
             {{- end }}
           }),
           PoolAction('k8gb')
@@ -435,13 +471,12 @@ data:
 
         {{- if gt (len .Values.dnsdist.authoritative.zones) 0 }}
         -- Internal authoritative zones are served by ns-core. Mark these
-        -- queries as checking-disabled before selecting that backend so a
-        -- validating path does not reject an internal answer as DNSSEC bogus.
+        -- queries as checking-disabled before selecting that backend.
 
         newRuleAction(
           QNameSuffixRule({
-            {{- range $index, $zone := .Values.dnsdist.authoritative.zones }}
-              {{- if $index }}, {{ end }}{{ $zone | quote }}
+            {{- range .Values.dnsdist.authoritative.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
             {{- end }}
           }),
           SetDisableValidationAction()
@@ -449,22 +484,22 @@ data:
 
         newRuleAction(
           QNameSuffixRule({
-            {{- range $index, $zone := .Values.dnsdist.authoritative.zones }}
-              {{- if $index }}, {{ end }}{{ $zone | quote }}
+            {{- range .Values.dnsdist.authoritative.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
             {{- end }}
           }),
           PoolAction('authoritative')
         ),
         {{- end }}
 
-        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.cnameFilter.sourceNetworks }}
-        -- Replace client-supplied ECS with the actual client address for Recursor.
-        -- Recursor's outgoing allow list is empty, so the address stays internal.
+        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks .Values.dnsdist.cnameFilter.sourceNetworks }}
+        -- Replace client-supplied ECS with the actual client address.
+        -- Recursor's outgoing allow list is empty, so ECS stays internal.
 
         newRuleAction(
           NetmaskGroupRule({
-            {{- range $index, $network := .Values.dnsdist.recursive.allowedNetworks }}
-              {{- if $index }}, {{ end }}{{ $network | quote }}
+            {{- range .Values.dnsdist.recursive.allowedNetworks }}
+            {{ . | quote }},
             {{- end }}
           }),
           SetECSOverrideAction(true)
@@ -472,29 +507,78 @@ data:
 
         newRuleAction(
           NetmaskGroupRule({
-            {{- range $index, $network := .Values.dnsdist.recursive.allowedNetworks }}
-              {{- if $index }}, {{ end }}{{ $network | quote }}
+            {{- range .Values.dnsdist.recursive.allowedNetworks }}
+            {{ . | quote }},
             {{- end }}
           }),
           SetECSPrefixLengthAction(32, 128)
         ),
         {{- end }}
 
-        {{- if .Values.dnsdist.recursive.enabled }}
+        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks }}
+        -- Restrict recursive DNS to the configured client networks.
+
         newRuleAction(
           NetmaskGroupRule({
-            {{- range $index, $network := .Values.dnsdist.recursive.allowedNetworks }}
-              {{- if $index }}, {{ end }}{{ $network | quote }}
+            {{- range .Values.dnsdist.recursive.allowedNetworks }}
+            {{ . | quote }},
             {{- end }}
           }),
           PoolAction('recursive')
         ),
         {{- end }}
 
+        -- Default to the authoritative pool.
+
         newRuleAction(
           AllRule(),
           PoolAction('authoritative')
         )
+      })
+
+      setResponseRules({
+        {{- if and .Values.cluster.datacenter .Values.cluster.region }}
+        -- Normalize selected NODATA address responses beneath the local
+        -- site search domain. This is intended to prevent musl resolvers
+        -- from stopping before attempting the original absolute name.
+        --
+        -- Limit the policy to private clients, deeply nested names,
+        -- empty answers containing an SOA, and non-DNSSEC queries.
+
+        newResponseRuleAction(
+          AndRule({
+            QNameSuffixRule({
+              {{ printf "%s.%s.resolvemy.host." .Values.cluster.datacenter .Values.cluster.region | quote }},
+            }),
+            NetmaskGroupRule({
+              '10.0.0.0/8',
+              '172.16.0.0/12',
+              '192.168.0.0/16',
+              '100.64.0.0/10',
+              'fc00::/7'
+            }),
+            OrRule({
+              QTypeRule(DNSQType.A),
+              QTypeRule(DNSQType.AAAA)
+            }),
+            RCodeRule(DNSRCode.NOERROR),
+            RecordsCountRule(
+              DNSSection.Answer,
+              0,
+              0
+            ),
+            RecordsTypeCountRule(
+              DNSSection.Authority,
+              DNSQType.SOA,
+              1,
+              1
+            ),
+            NotRule(DNSSECRule()),
+            QNameLabelsCountRule(6, 127)
+          }),
+          LuaResponseAction(rewriteSearchDomainNodata)
+        ),
+        {{- end }}
       })
 
       setServerPolicy(firstAvailable)
