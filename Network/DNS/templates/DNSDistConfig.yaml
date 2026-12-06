@@ -407,6 +407,22 @@ data:
     })
     {{- end }}
 
+    {{- if .Values.dnsdist.authoritative.fallback.enabled }}
+    -- Register Cloudflare as a fallback for incomplete answers from the
+    -- configured authoritative zones.
+
+    {{- range $fallbackIndex, $fallbackAddress := .Values.dnsdist.authoritative.fallback.servers }}
+    addHealthCheckedBackend({
+      address={{ $fallbackAddress | quote }},
+      name='authoritative-fallback-{{ $fallbackIndex }}',
+      pool='authoritative-fallback',
+      checkType='A',
+      checkName='cloudflare.com.',
+      mustResolve=true
+    })
+    {{- end }}
+    {{- end }}
+
     -- Load and apply query and response routing policies.
 
     dofile('/etc/dnsdist/rules.lua')
@@ -445,6 +461,35 @@ data:
       dr.rcode = DNSRCode.NXDOMAIN
 
       return DNSResponseAction.None, ""
+    end
+    {{- end }}
+
+    {{- if .Values.dnsdist.authoritative.fallback.enabled }}
+    local function markAuthoritativeQueriesRestartable(dq)
+      dq:setRestartable()
+      return DNSAction.None
+    end
+
+    local function restartIncompleteAuthoritativeResponse(dr)
+      if dr.pool ~= 'authoritative' or dr:getRestartCount() > 0 then
+        return DNSResponseAction.None
+      end
+
+      local incomplete = dr.rcode == DNSRCode.NXDOMAIN or
+        dr.rcode == DNSRCode.SERVFAIL or
+        dr.rcode == DNSRCode.REFUSED
+
+      if not incomplete and dr.rcode == DNSRCode.NOERROR then
+        local packet = newDNSPacketOverlay(dr:getContent())
+        incomplete = packet:getRecordsCountInSection(DNSSection.Answer) == 0
+      end
+
+      if incomplete then
+        dr.pool = 'authoritative-fallback'
+        dr:restart()
+      end
+
+      return DNSResponseAction.None
     end
     {{- end }}
 
@@ -528,6 +573,20 @@ data:
         {{- end }}
 
         {{- if $tenantAuthoritative.zones }}
+
+          {{- if .Values.dnsdist.authoritative.fallback.enabled }}
+        -- Preserve the original query so an incomplete authoritative response
+        -- can be retried against the Cloudflare fallback pool.
+
+        newRuleAction(
+          QNameSuffixRule({
+            {{- range $tenantAuthoritative.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
+            {{- end }}
+          }),
+          LuaAction(markAuthoritativeQueriesRestartable)
+        ),
+          {{- end }}
 
           {{- if $authoritativeDNSSECDisabledZones }}
         -- Set the Checking Disabled bit for explicitly configured
@@ -704,6 +763,20 @@ data:
       )
       {{- end }}
 
+      {{- if .Values.dnsdist.authoritative.fallback.enabled }}
+      addResponseAction(
+        QNameSuffixRule({
+          {{- range $tenantAuthoritative.zones }}
+          {{ printf "%s." (trimSuffix "." .) | quote }},
+          {{- end }}
+        }),
+        LuaResponseAction(restartIncompleteAuthoritativeResponse),
+        {
+          name='authoritative-incomplete-fallback'
+        }
+      )
+      {{- end }}
+
       -- Default backend selection policy.
 
       setServerPolicy(firstAvailable)
@@ -716,6 +789,10 @@ data:
       -- Balance traffic across healthy recursive backend replicas.
 
       setPoolServerPolicy(roundrobin, 'recursive')
+      {{- end }}
+
+      {{- if .Values.dnsdist.authoritative.fallback.enabled }}
+      setPoolServerPolicy(roundrobin, 'authoritative-fallback')
       {{- end }}
     end
 
