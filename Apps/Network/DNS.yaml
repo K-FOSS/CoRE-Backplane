@@ -17,6 +17,20 @@ spec:
                     dnsdistEnabled: true
                     dnsdistReplicas: 4
                     dnsdistNodePlacement: true
+                    dnsdistKubernetes:
+                      enabled: true
+                      backend: '10.44.4.10:53'
+                      healthCheckName: 'cluster.local.'
+                      healthCheckType: 'SOA'
+                      includeClusterDomain: true
+                      zones:
+                        - 'cluster.local.'
+                      allowedNetworks:
+                        - '10.0.0.0/8'
+                        - '172.16.0.0/12'
+                        - '192.168.0.0/16'
+                        - '100.64.0.0/10'
+                        - 'fc00::/7'
                     nameserver:
                       domain: 'ns2.resolvemy.host'
                       dnsTarget: <path:CORE0_SITE1/data/Network/Public/YVR#PublicHostname>
@@ -25,6 +39,7 @@ spec:
                       serviceGroup: ''
                       serviceType: 'LoadBalancer'
                     dnsdistRecursiveNetworks:
+                      - '0.0.0.0/0'
                       - '10.0.0.0/8'
                       - '172.16.0.0/12'
                       - '192.168.0.0/16'
@@ -47,6 +62,20 @@ spec:
                     dnsdistEnabled: true
                     dnsdistReplicas: 2
                     dnsdistNodePlacement: false
+                    dnsdistKubernetes:
+                      enabled: false
+                      backend: ''
+                      healthCheckName: 'cluster.local.'
+                      healthCheckType: 'SOA'
+                      includeClusterDomain: true
+                      zones:
+                        - 'cluster.local.'
+                      allowedNetworks:
+                        - '10.0.0.0/8'
+                        - '172.16.0.0/12'
+                        - '192.168.0.0/16'
+                        - '100.64.0.0/10'
+                        - 'fc00::/7'
                     nameserver:
                       domain: 'ns4.resolvemy.host'
                       dnsTarget: ''
@@ -54,6 +83,7 @@ spec:
                       serviceGroup: 'anycast'
                       serviceType: 'LoadBalancer'
                     dnsdistRecursiveNetworks:
+                      - '0.0.0.0/0'
                       - '10.0.0.0/8'
                       - '172.16.0.0/12'
                       - '192.168.0.0/16'
@@ -194,6 +224,20 @@ spec:
                     zones:
                       - 'gslb.mylogin.space'
                       - 'gslb.mylogin.social'
+                  kubernetes:
+                    enabled: {{ .values.dnsdistKubernetes.enabled | default false }}
+                    backend: '{{ .values.dnsdistKubernetes.backend | default "" }}'
+                    healthCheckName: '{{ .values.dnsdistKubernetes.healthCheckName | default "cluster.local." }}'
+                    healthCheckType: '{{ .values.dnsdistKubernetes.healthCheckType | default "SOA" }}'
+                    includeClusterDomain: {{ .values.dnsdistKubernetes.includeClusterDomain }}
+                    zones:
+                      {{ range .values.dnsdistKubernetes.zones }}
+                      - '{{ . }}'
+                      {{ end }}
+                    allowedNetworks:
+                      {{ range .values.dnsdistKubernetes.allowedNetworks }}
+                      - '{{ . }}'
+                      {{ end }}
                   recursive:
                     allowedNetworks:
                       {{ range .values.dnsdistRecursiveNetworks }}
