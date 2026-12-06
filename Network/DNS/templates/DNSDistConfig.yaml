@@ -585,10 +585,17 @@ data:
               {{ printf "%s." (trimSuffix "." .) | quote }},
               {{- end }}
             }),
-            NotRule(QNameSuffixRule({
-              {{- range $tenantK8GB.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
+            NotRule(OrRule({
+              QNameSuffixRule({
+                {{- range $tenantK8GB.zones }}
+                {{ printf "%s." (trimSuffix "." .) | quote }},
+                {{- end }}
+              }),
+              QNameSuffixRule({
+                {{- range .Values.dnsdist.authoritative.fallback.excludedZones }}
+                {{ printf "%s." (trimSuffix "." .) | quote }},
+                {{- end }}
+              })
             }))
           }),
           LuaAction(markAuthoritativeQueriesRestartable)
@@ -778,10 +785,17 @@ data:
             {{ printf "%s." (trimSuffix "." .) | quote }},
             {{- end }}
           }),
-          NotRule(QNameSuffixRule({
-            {{- range $tenantK8GB.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
+          NotRule(OrRule({
+            QNameSuffixRule({
+              {{- range $tenantK8GB.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }),
+            QNameSuffixRule({
+              {{- range .Values.dnsdist.authoritative.fallback.excludedZones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            })
           }))
         }),
         LuaResponseAction(restartIncompleteAuthoritativeResponse),
