@@ -536,50 +536,61 @@ data:
         )
       })
 
-      setResponseRules({
-        {{- if and .Values.cluster.datacenter .Values.cluster.region }}
-        -- Normalize selected NODATA address responses beneath the local
-        -- site search domain. This is intended to prevent musl resolvers
-        -- from stopping before attempting the original absolute name.
-        --
-        -- Limit the policy to private clients, deeply nested names,
-        -- empty answers containing an SOA, and non-DNSSEC queries.
+      -- Reset response rules before rebuilding the response chain.
 
-        newResponseRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{ printf "%s.%s.resolvemy.host." .Values.cluster.datacenter .Values.cluster.region | quote }},
-            }),
-            NetmaskGroupRule({
-              '10.0.0.0/8',
-              '172.16.0.0/12',
-              '192.168.0.0/16',
-              '100.64.0.0/10',
-              'fc00::/7'
-            }),
-            OrRule({
-              QTypeRule(DNSQType.A),
-              QTypeRule(DNSQType.AAAA)
-            }),
-            RCodeRule(DNSRCode.NOERROR),
-            RecordsCountRule(
-              DNSSection.Answer,
-              0,
-              0
-            ),
-            RecordsTypeCountRule(
-              DNSSection.Authority,
-              DNSQType.SOA,
-              1,
-              1
-            ),
-            NotRule(DNSSECRule()),
-            QNameLabelsCountRule(6, 127)
+      clearResponseRules()
+
+      {{- if and .Values.cluster.datacenter .Values.cluster.region }}
+      -- Normalize selected NODATA responses beneath the local site
+      -- search domain.
+      --
+      -- Restrict the policy to:
+      --   * Private client networks.
+      --   * A and AAAA queries.
+      --   * NOERROR responses with no answers.
+      --   * Negative responses containing an authority SOA.
+      --   * Responses without the DNSSEC OK bit.
+      --   * Names containing more than five labels.
+      --
+      -- QNameLabelsCountRule matches outside the supplied range.
+
+      addResponseAction(
+        AndRule({
+          QNameSuffixRule({
+            {{ printf "%s.%s.resolvemy.host." .Values.cluster.datacenter .Values.cluster.region | quote }},
           }),
-          LuaResponseAction(rewriteSearchDomainNodata)
-        ),
-        {{- end }}
-      })
+          NetmaskGroupRule({
+            '10.0.0.0/8',
+            '172.16.0.0/12',
+            '192.168.0.0/16',
+            '100.64.0.0/10',
+            'fc00::/7'
+          }),
+          OrRule({
+            QTypeRule(DNSQType.A),
+            QTypeRule(DNSQType.AAAA)
+          }),
+          RCodeRule(DNSRCode.NOERROR),
+          RecordsCountRule(
+            1,
+            0,
+            0
+          ),
+          RecordsTypeCountRule(
+            2,
+            DNSQType.SOA,
+            1,
+            1
+          ),
+          NotRule(DNSSECRule()),
+          QNameLabelsCountRule(0, 5)
+        }),
+        LuaResponseAction(rewriteSearchDomainNodata),
+        {
+          name='site-search-domain-nodata'
+        }
+      )
+      {{- end }}
 
       setServerPolicy(firstAvailable)
       setPoolServerPolicy(roundrobin, 'authoritative')
