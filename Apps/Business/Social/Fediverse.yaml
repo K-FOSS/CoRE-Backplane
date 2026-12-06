@@ -21,6 +21,7 @@ spec:
           - list:
               elements:
                 - name: 'core-home1-talos-prod'
+                - name: 'core-dc1-talos-prod'
 
           - clusters:
               selector:
@@ -28,7 +29,6 @@ spec:
                   mylogin.space/tenant: 'core.mylogin.space'
                   resolvemy.host/computetype: 'baremetal'
                   resolvemy.host/nodetype: 'infra'
-                  topology.kubernetes.io/region: 'yvr'
               values:
                 clusterName: '{{ .name }}'
                 environment: 'prod'
@@ -110,6 +110,22 @@ spec:
                   s3:
                     crossplaneProvider: 's3-{{ .values.region }}-{{ .values.datacenter }}-core'
                     terraformProvider: 's3-{{ .values.region }}-{{ .values.datacenter }}-core'
+
+                {{ if eq .values.datacenter "dc1" }}
+                # DC1 exposes only the Bluesky/Witchsky web experience. The
+                # Bluesky PDS and Tranquil remain enabled as its login and
+                # protocol backends.
+                mastodon:
+                  enabled: false
+
+                bluesky:
+                  enabled: true
+                  web:
+                    enabled: true
+
+                tranquil:
+                  enabled: true
+                {{ end }}
 
       destination:
         server: '{{ .server }}'
