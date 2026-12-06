@@ -54,6 +54,14 @@ spec:
             {{- $kubernetesProviderResourceName := "k8s-provider" }}
             
             {{- $networks := $xr.spec.networks }}
+            {{- $serviceCIDRv4 := "" }}
+            {{- $serviceDNSv4 := "" }}
+            {{- range $serviceCIDR := $networks.service }}
+            {{- if not (contains ":" $serviceCIDR) }}
+            {{- $serviceCIDRv4 = $serviceCIDR }}
+            {{- $serviceDNSv4 = regexReplaceAll "[0-9]+/[0-9]+$" $serviceCIDR "10" }}
+            {{- end }}
+            {{- end }}
             apiVersion: kubernetes.crossplane.io/v1alpha2
             kind: Object
             metadata:
@@ -197,28 +205,6 @@ spec:
                                   image: docker.io/hello-world
                                   timeout: 1800
             ---
-            {{- define "talos-params" -}}
-            - op: add
-              path: /machine/sysctls
-              value:
-                vm.nr_hugepages: '1024'
-
-            - op: add
-              path: /machine/kernel
-              value:
-                modules:
-                  - name: nvme_tcp
-                  - name: vfio_pci
-
-            #
-            # KubeDNS
-            #
-            - op: replace
-              path: /machine/features/hostDNS/forwardKubeDNSToHost
-              value: false
-
-            {{- end }}
-
             --- 
             apiVersion: kubernetes.crossplane.io/v1alpha2
             kind: Object
@@ -270,17 +256,30 @@ spec:
                         strategicPatches:
                           - |
                             apiVersion: v1alpha1
-                            kind: MachineConfig
-                            machine:
-                              sysctls:
-                                vm.nr_hugepages: '1024'
-                              kernel:
-                                modules:
-                                  - name: 'nvme_tcp'
-                                  - name: 'vfio_pci'
-                              features:
-                                hostDNS:
-                                  forwardKubeDNSToHost: false
+                            kind: KubePrismConfig
+                            enabled: true
+                            port: 7445
+                          - |
+                            apiVersion: v1alpha1
+                            kind: ResolverConfig
+                            hostDNS:
+                              enabled: false
+                              forwardKubeDNSToHost: false
+                            searchDomains:
+                              disableDefault: true
+                          - |
+                            apiVersion: v1alpha1
+                            kind: SysctlConfig
+                            params:
+                              vm.nr_hugepages: '1024'
+                          - |
+                            apiVersion: v1alpha1
+                            kind: KernelModuleConfig
+                            name: 'nvme_tcp'
+                          - |
+                            apiVersion: v1alpha1
+                            kind: KernelModuleConfig
+                            name: 'vfio_pci'
                           - |
                             apiVersion: v1alpha1
                             kind: KubeNodeConfig
@@ -358,20 +357,32 @@ spec:
                         strategicPatches:
                           - |
                             apiVersion: v1alpha1
-                            kind: MachineConfig
-                            machine:
-                              sysctls:
-                                vm.nr_hugepages: '1024'
-                              kernel:
-                                modules:
-                                  - name: 'nvme_tcp'
-                                  - name: 'vfio_pci'
-                              features:
-                                hostDNS:
-                                  forwardKubeDNSToHost: false
+                            kind: KubePrismConfig
+                            enabled: true
+                            port: 7445
+                          - |
+                            apiVersion: v1alpha1
+                            kind: ResolverConfig
+                            hostDNS:
+                              enabled: false
+                              forwardKubeDNSToHost: false
+                            searchDomains:
+                              disableDefault: true
+                          - |
+                            apiVersion: v1alpha1
+                            kind: SysctlConfig
+                            params:
+                              vm.nr_hugepages: '1024'
+                          - |
+                            apiVersion: v1alpha1
+                            kind: KernelModuleConfig
+                            name: 'nvme_tcp'
+                          - |
+                            apiVersion: v1alpha1
+                            kind: KernelModuleConfig
+                            name: 'vfio_pci'
                         {{- else }}
                         configPatches:
-                        {{- include "talos-params" $ | nindent 12 }}
                         {{- end }}
             ---
             apiVersion: kubernetes.crossplane.io/v1alpha2
@@ -441,6 +452,8 @@ spec:
                       resolvemy.host/env: {{ $xr.spec.environment }}
 
                       cluster.kubernetes.io/domain: {{ $xr.spec.domain }}
+                      cluster.kubernetes.io/service-cidr-v4: '{{ $serviceCIDRv4 }}'
+                      cluster.kubernetes.io/kubernetes-dns: '{{ $serviceDNSv4 }}'
 
                       #
                       # TODO: Finish setting up the tenant resource and getting this hooked into Netbox
@@ -462,12 +475,18 @@ spec:
                       take-along-label.capi-to-argocd.resolvemy.host/env: ''
                       take-along-label.capi-to-argocd.mylogin.space/tenant: ''
                       take-along-label.capi-to-argocd.cluster.kubernetes.io/domain: ''
+                      take-along-label.capi-to-argocd.cluster.kubernetes.io/service-cidr-v4: ''
+                      take-along-label.capi-to-argocd.cluster.kubernetes.io/kubernetes-dns: ''
                       take-along-label.capi-to-argocd.topology.kubernetes.io/region: ''
                       take-along-label.capi-to-argocd.topology.kubernetes.io/zone: ''
                       take-along-label.capi-to-argocd.resolvemy.host/dc: ''
 
 
                     annotations:
+                      cluster.kubernetes.io/service-cidr-v4: '{{ $serviceCIDRv4 }}'
+                      cluster.kubernetes.io/kubernetes-dns: '{{ $serviceDNSv4 }}'
+                      take-along-annotation.capi-to-argocd.cluster.kubernetes.io/service-cidr-v4: ''
+                      take-along-annotation.capi-to-argocd.cluster.kubernetes.io/kubernetes-dns: ''
                       resolvemy.host/lbpool: {{ $networks.loadbalancer.pool }}
                       resolvemy.host/lbanycast: {{ $networks.loadbalancer.anycast }}
                       resolvemy.host/lbpublic: {{ $networks.loadbalancer.public }}

@@ -21,7 +21,9 @@ configuration.
 ## Routing and exposure
 
 The [official PowerDNS dnsdist image](https://hub.docker.com/r/powerdns/dnsdist-21)
-is pinned to `2.1.3` by multi-platform image digest. Its [downstream
+is pinned to `2.1.4` by multi-platform image digest. This release includes
+security and stability fixes documented in the [PowerDNS DNSdist Security
+Advisory 2026-15](https://blog.powerdns.com/2026/11/26/powerdns-security-advisory-2026-15-for-powerdns-dnsdist). Its [downstream
 health checks and server-pool model](https://www.dnsdist.org/guides/downstreams.html)
 are rendered from [`values.yaml`](values.yaml) and
 [`templates/DNSDistConfig.yaml`](templates/DNSDistConfig.yaml).
@@ -62,10 +64,18 @@ provide open recursion. The Recursor sees dnsdist as its network peer; dnsdist's
 source-network routing rule is therefore the enforcement point for this
 restriction.
 
+Before selecting the `authoritative` pool, dnsdist sets the DNSSEC Checking
+Disabled (CD) bit for the configured `ns-core` zones. This prevents a
+validation-aware path from rejecting an internal authoritative response as
+DNSSEC bogus; it does not disable DNSSEC signing or validation on the
+authoritative PowerDNS server. See the dnsdist
+[SetDisableValidationAction documentation](https://www.dnsdist.org/reference/actions.html#setdisablevalidationaction)
+and PowerDNS [DNSSEC validation documentation](https://doc.powerdns.com/recursor/dnssec.html).
+
 ## Home1 DNSDist placement
 
-The Home1 ApplicationSet requests four DNSDist frontend replicas, matching the
-observed deployment and allowing one pod on each preferred node. The pods are
+The Home1 ApplicationSet requests three DNSDist frontend replicas across the
+preferred nodes. The pods are
 restricted to `hpc2`, `laptop2`, `srv2`, `srv3`, and `hpc3`. Kubernetes node
 affinity gives `hpc2` and `laptop2` the
 highest preference, `srv2` and `srv3` the next preference, and `hpc3` the

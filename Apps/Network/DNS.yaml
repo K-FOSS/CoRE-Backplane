@@ -15,11 +15,11 @@ spec:
                 - name: core-home1-talos-prod
                   values:
                     dnsdistEnabled: true
+                    dnsdistIPv6Enabled: false
                     dnsdistReplicas: 3
                     dnsdistNodePlacement: true
                     dnsdistKubernetes:
                       enabled: true
-                      backend: '10.44.4.10:53'
                       healthCheckName: 'cluster.local.'
                       healthCheckType: 'SOA'
                       includeClusterDomain: true
@@ -72,11 +72,11 @@ spec:
                 - name: core-dc1-talos-prod
                   values:
                     dnsdistEnabled: true
+                    dnsdistIPv6Enabled: false
                     dnsdistReplicas: 2
                     dnsdistNodePlacement: false
                     dnsdistKubernetes:
-                      enabled: false
-                      backend: ''
+                      enabled: true
                       healthCheckName: 'cluster.local.'
                       healthCheckType: 'SOA'
                       includeClusterDomain: true
@@ -128,7 +128,11 @@ spec:
               values:
                 clusterName: '{{ .name }}'
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
+                tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                discoveredServiceDNS: '{{ default "" (index .metadata.annotations "cluster.kubernetes.io/kubernetes-dns") }}'
+                discoveredServiceDNSLabel: '{{ default "" (index .metadata.labels "cluster.kubernetes.io/kubernetes-dns") }}'
+                discoveredServiceCIDRv4: '{{ default "" (index .metadata.annotations "cluster.kubernetes.io/service-cidr-v4") }}'
                 datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
   syncPolicy:
@@ -157,11 +161,14 @@ spec:
                   name: '{{ .values.clusterName }}'
                   domain: '{{ .values.clusterDomain }}'
                   kubernetesDomain: '{{ .values.clusterDomain }}'
+                  tenant: '{{ .values.tenant }}'
                   environment: '{{ .values.environment }}'
                   datacenter: '{{ .values.datacenter }}'
                   region: '{{ .values.region }}'
                 dnsdist:
                   enabled: {{ .values.dnsdistEnabled }}
+                  ipv6:
+                    enabled: {{ .values.dnsdistIPv6Enabled | default false }}
                   replicas: {{ .values.dnsdistReplicas }}
                   {{ if .values.dnsdistNodePlacement }}
                   scheduling:
@@ -237,25 +244,15 @@ spec:
                       {{ range .values.dnsdistCnameFilter.sourceNetworks }}
                       - '{{ . }}'
                       {{ end }}
-                  authoritative:
-                    healthCheckName: 'mylogin.social.'
-                    zones:
-                      - 'syncmy.date.'
-                      - 'mylogin.social.'
-                      - 'resolvemy.host.'
-                      - '222.165.66.in-addr.arpa.'
-                    dnssec:
-                      disableValidationZones:
-                        - 'mylogin.social.'
-                        - 'resolvemy.host.'
-                  k8gb:
-                    healthCheckName: 'gslb.mylogin.space'
-                    zones:
-                      - 'gslb.mylogin.space'
-                      - 'gslb.mylogin.social'
                   kubernetes:
                     enabled: {{ .values.dnsdistKubernetes.enabled | default false }}
-                    backend: '{{ .values.dnsdistKubernetes.backend | default "" }}'
+                    {{ if .values.discoveredServiceDNS }}
+                    backend: '{{ .values.discoveredServiceDNS }}:53'
+                    {{ else if .values.discoveredServiceDNSLabel }}
+                    backend: '{{ .values.discoveredServiceDNSLabel }}:53'
+                    {{ else }}
+                    backend: ''
+                    {{ end }}
                     healthCheckName: '{{ .values.dnsdistKubernetes.healthCheckName | default "cluster.local." }}'
                     healthCheckType: '{{ .values.dnsdistKubernetes.healthCheckType | default "SOA" }}'
                     includeClusterDomain: {{ .values.dnsdistKubernetes.includeClusterDomain }}

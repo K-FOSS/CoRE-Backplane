@@ -15,8 +15,11 @@
     {{- $recursiveHost := trimSuffix ":53" $recursiveBackend }}
 
     {{- $kubernetes := .Values.dnsdist.kubernetes | default dict }}
+    {{- $tenant := index .Values.dnsdist.tenants .Values.cluster.tenant | default dict }}
+    {{- $tenantAuthoritative := $tenant.authoritative | default .Values.dnsdist.authoritative }}
+    {{- $tenantK8GB := $tenant.k8gb | default .Values.dnsdist.k8gb }}
     {{- $searchDomainCompatibility := .Values.dnsdist.searchDomainCompatibility | default dict }}
-    {{- $authoritativeDNSSEC := .Values.dnsdist.authoritative.dnssec | default dict }}
+    {{- $authoritativeDNSSEC := $tenantAuthoritative.dnssec | default dict }}
     {{- $authoritativeDNSSECDisabledZones := $authoritativeDNSSEC.disableValidationZones | default list }}
 
     {{- $kubernetesZones := list }}
@@ -242,7 +245,7 @@ data:
       end
     end
 
-    local authoritativeHealthCheckName = {{ .Values.dnsdist.authoritative.healthCheckName | quote }}
+    local authoritativeHealthCheckName = {{ $tenantAuthoritative.healthCheckName | quote }}
     local authoritativeResolutionPending = false
     local recursiveResolutionPending = false
     local authoritativeRefreshCount = 0
@@ -388,7 +391,7 @@ data:
       'k8gb',
       'SOA',
       nil,
-      {{ .Values.dnsdist.k8gb.healthCheckName | quote }}
+      {{ $tenantK8GB.healthCheckName | quote }}
     )
 
     {{- if $kubernetes.enabled }}
@@ -510,13 +513,13 @@ data:
         ),
         {{- end }}
 
-        {{- if .Values.dnsdist.k8gb.zones }}
+        {{- if $tenantK8GB.zones }}
         -- Route delegated global service discovery zones to K8GB.
         -- These rules take precedence over parent authoritative zones.
 
         newRuleAction(
           QNameSuffixRule({
-            {{- range .Values.dnsdist.k8gb.zones }}
+            {{- range $tenantK8GB.zones }}
             {{ printf "%s." (trimSuffix "." .) | quote }},
             {{- end }}
           }),
@@ -524,7 +527,7 @@ data:
         ),
         {{- end }}
 
-        {{- if .Values.dnsdist.authoritative.zones }}
+        {{- if $tenantAuthoritative.zones }}
 
           {{- if $authoritativeDNSSECDisabledZones }}
         -- Set the Checking Disabled bit for explicitly configured
@@ -546,7 +549,7 @@ data:
               {{- end }}
             }),
             QNameSuffixRule({
-              {{- range .Values.dnsdist.authoritative.zones }}
+              {{- range $tenantAuthoritative.zones }}
               {{ printf "%s." (trimSuffix "." .) | quote }},
               {{- end }}
             })
@@ -559,7 +562,7 @@ data:
 
         newRuleAction(
           QNameSuffixRule({
-            {{- range .Values.dnsdist.authoritative.zones }}
+            {{- range $tenantAuthoritative.zones }}
             {{ printf "%s." (trimSuffix "." .) | quote }},
             {{- end }}
           }),
@@ -616,6 +619,20 @@ data:
       -- Reset response rules before rebuilding the response chain.
 
       clearResponseRules()
+
+      {{- if not .Values.dnsdist.ipv6.enabled }}
+      -- Keep this listener IPv4-only at the DNS answer layer as well as at
+      -- the Kubernetes Service layer: no AAAA records are returned, including
+      -- AAAA records embedded in an ANY response.
+
+      addResponseAction(
+        AllRule(),
+        ClearRecordTypesResponseAction({DNSQType.AAAA}),
+        {
+          name='disable-ipv6-answers'
+        }
+      )
+      {{- end }}
 
       {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
       -- Normalize selected NODATA responses beneath explicitly

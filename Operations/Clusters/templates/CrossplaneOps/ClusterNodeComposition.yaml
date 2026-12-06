@@ -1296,6 +1296,30 @@ spec:
                       }, local.legacy-kubelet-node-registration))
                     ])
 
+                    kube-platform-conf = join("\n---\n", [
+                      yamlencode({
+                        apiVersion = "v1alpha1"
+                        kind       = "KubePrismConfig"
+                        enabled    = true
+                        port       = 7445
+                      }),
+                      yamlencode({
+                        apiVersion = "v1alpha1"
+                        kind       = "KernelModuleConfig"
+                        name       = "nvme_tcp"
+                      }),
+                      yamlencode({
+                        apiVersion = "v1alpha1"
+                        kind       = "KernelModuleConfig"
+                        name       = "vfio_pci"
+                      }){{- range $.observed.composite.resource.spec.overrides.talos.kernel.modules }},
+                      yamlencode({
+                        apiVersion = "v1alpha1"
+                        kind       = "KernelModuleConfig"
+                        name       = "{{ .name }}"
+                      }){{- end }}
+                    ])
+
                     legacy-kubelet-cleanup = <<-EOT
                       machine:
                         kubelet:
@@ -1469,6 +1493,9 @@ spec:
                         {{- range $dnsIndex, $dnsServer := $.observed.composite.resource.spec.networking.dns.servers }}
                         - address: {{ $dnsServer }}
                         {{- end }}
+                      hostDNS:
+                        enabled: false
+                        forwardKubeDNSToHost: false
                       searchDomains:
                         disableDefault: true
                     EOT
@@ -1758,31 +1785,6 @@ spec:
                               ]
                             }
                           }
-                          {{- if $.observed.composite.resource.spec.overrides.talos.kernel.modules }}
-                          kernel = {
-                            modules = [
-                              {{- range $modIndex, $kernelModule := $.observed.composite.resource.spec.overrides.talos.kernel.modules }}
-                              {
-                                name = "{{ $kernelModule.name }}"
-                              },
-                              {{- end }}
-                            ]
-                          }
-                          {{ end }}
-
-                          features = {
-                            kubePrism = {
-                              enabled = true
-
-                              port = 7445
-                            }
-
-                            hostDNS = {
-                              enabled = false
-                              forwardKubeDNSToHost = false
-                            }
-                          }
-
                         }, local.use_v1_14_kernel_param_documents ? {} : {
                           sysctls = local.sysctl-params
                           sysfs   = local.sysfs-params
@@ -1886,6 +1888,7 @@ spec:
                       }),
                       local.use_v1_14_kubelet_documents ? local.legacy-kubelet-cleanup : "",
                       local.use_v1_14_kubelet_documents ? local.kubelet-conf : "",
+                      local.use_v1_14_kubelet_documents ? local.kube-platform-conf : "",
                       local.use_v1_14_kernel_param_documents ? local.legacy-kernel-param-cleanup : "",
                       local.use_v1_14_kernel_param_documents ? local.sysctl-conf : "",
                       local.use_v1_14_kernel_param_documents ? local.sysfs-conf : "",

@@ -11,6 +11,7 @@ cluster:
   name: ''
   domain: 'cluster.local'
   kubernetesDomain: 'cluster.local'
+  tenant: 'core.mylogin.space'
   environment: 'prod'
   datacenter: ''
   region: ''
@@ -33,6 +34,9 @@ dnsdist:
     pullPolicy: 'IfNotPresent'
   listenAddress: '0.0.0.0'
   port: 53
+  # When disabled, dnsdist removes AAAA records from all responses.
+  ipv6:
+    enabled: true
   metrics:
     enabled: true
     dnsdistPort: 8083
@@ -50,6 +54,24 @@ dnsdist:
       disableValidationZones:
         - 'mylogin.social.'
         - 'resolvemy.host.'
+  tenants:
+    core.mylogin.space:
+      authoritative:
+        healthCheckName: 'mylogin.social.'
+        zones:
+          - 'syncmy.date.'
+          - 'mylogin.social.'
+          - 'resolvemy.host.'
+          - '222.165.66.in-addr.arpa.'
+        dnssec:
+          disableValidationZones:
+            - 'mylogin.social.'
+            - 'resolvemy.host.'
+      k8gb:
+        healthCheckName: 'gslb.mylogin.space'
+        zones:
+          - 'gslb.mylogin.space'
+          - 'gslb.mylogin.social'
   k8gb:
     backend: ''
     healthCheckName: 'resolvemy.host.'
