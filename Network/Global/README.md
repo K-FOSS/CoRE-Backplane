@@ -99,6 +99,12 @@ verify TXT ownership behavior before enabling it. The existing Network/Base
 Cloudflare ExternalDNS Secret is namespace-scoped and does not grant access to
 the PowerDNS API.
 
+The cluster has one shared `externaldns.k8s.io/v1alpha1` `DNSEndpoint` CRD.
+Cloudflare ExternalDNS is restricted to `wan-mode=public`; K8GB's generated
+endpoints carry `k8gb.io/dnstype=local` and are consumed by the K8GB/CoreDNS
+path instead of the Cloudflare writer. Keep this controller separation by
+labels; do not install a second CRD with the same group and kind.
+
 When those prerequisites are ready, deploy a matching `Gslb` referencing the
 same Gateway/Service in each participating site. For additional dynamic zones,
 deploy a `ZoneDelegation` in each cluster that serves the child zone. Dynamic
