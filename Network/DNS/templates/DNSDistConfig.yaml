@@ -579,10 +579,17 @@ data:
         -- can be retried against the Cloudflare fallback pool.
 
         newRuleAction(
-          QNameSuffixRule({
-            {{- range $tenantAuthoritative.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
+          AndRule({
+            QNameSuffixRule({
+              {{- range $tenantAuthoritative.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }),
+            NotRule(QNameSuffixRule({
+              {{- range $tenantK8GB.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }))
           }),
           LuaAction(markAuthoritativeQueriesRestartable)
         ),
@@ -765,10 +772,17 @@ data:
 
       {{- if .Values.dnsdist.authoritative.fallback.enabled }}
       addResponseAction(
-        QNameSuffixRule({
-          {{- range $tenantAuthoritative.zones }}
-          {{ printf "%s." (trimSuffix "." .) | quote }},
-          {{- end }}
+        AndRule({
+          QNameSuffixRule({
+            {{- range $tenantAuthoritative.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
+            {{- end }}
+          }),
+          NotRule(QNameSuffixRule({
+            {{- range $tenantK8GB.zones }}
+            {{ printf "%s." (trimSuffix "." .) | quote }},
+            {{- end }}
+          }))
         }),
         LuaResponseAction(restartIncompleteAuthoritativeResponse),
         {
