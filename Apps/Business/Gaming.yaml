@@ -22,19 +22,16 @@ spec:
                   routeBackendService: 'minecraft-router'
                   routerEnabled: true
                   k8gbEnabled: true
-                  minecraftServers:
-                    survival:
-                      enabled: true
-                      workloadEnabled: true
-                      hostname: 'mc.mylogin.space'
-                      backend: 'minecraft-survival:25565'
-                    create:
-                      enabled: true
-                      workloadEnabled: true
-                      hostname: 'createmc.mylogin.space'
-                      backend: 'minecraft-create:25565'
-                    waiting:
-                      enabled: true
+                  survivalEnabled: true
+                  survivalWorkloadEnabled: true
+                  survivalHostname: 'mc.mylogin.space'
+                  survivalBackend: 'minecraft-survival:25565'
+                  createEnabled: true
+                  createWorkloadEnabled: true
+                  createHostname: 'createmc.mylogin.space'
+                  createBackend: 'minecraft-create:25565'
+                  waitingEnabled: true
+                  waitingWorkloadEnabled: true
                 - environment: 'prod'
                   clusterEnvironment: 'prod'
                   clusterRegion: 'yxl'
@@ -42,19 +39,16 @@ spec:
                   routeBackendService: 'minecraft-proxy'
                   routerEnabled: false
                   k8gbEnabled: true
-                  minecraftServers:
-                    survival:
-                      enabled: true
-                      workloadEnabled: false
-                      hostname: 'mc.mylogin.space'
-                      backend: 'minecraft-survival.core-prod.svc.core-home1-talos-prod.home1.yvr.mylogin.space:25565'
-                    create:
-                      enabled: true
-                      workloadEnabled: false
-                      hostname: 'createmc.mylogin.space'
-                      backend: 'minecraft-create.core-prod.svc.core-home1-talos-prod.home1.yvr.mylogin.space:25565'
-                    waiting:
-                      enabled: true
+                  survivalEnabled: true
+                  survivalWorkloadEnabled: false
+                  survivalHostname: 'mc.mylogin.space'
+                  survivalBackend: 'minecraft-survival.core-prod.svc.core-home1-talos-prod.home1.yvr.mylogin.space:25565'
+                  createEnabled: true
+                  createWorkloadEnabled: false
+                  createHostname: 'createmc.mylogin.space'
+                  createBackend: 'minecraft-create.core-prod.svc.core-home1-talos-prod.home1.yvr.mylogin.space:25565'
+                  waitingEnabled: true
+                  waitingWorkloadEnabled: true
                 - environment: 'lab'
                   clusterEnvironment: 'testing'
                   clusterRegion: 'yxl'
@@ -62,19 +56,16 @@ spec:
                   routeBackendService: 'minecraft-router'
                   routerEnabled: true
                   k8gbEnabled: false
-                  minecraftServers:
-                    survival:
-                      enabled: true
-                      workloadEnabled: true
-                      hostname: 'mc.lab.mylogin.space'
-                      backend: 'minecraft-survival:25565'
-                    create:
-                      enabled: false
-                      workloadEnabled: false
-                      hostname: 'createmc.lab.mylogin.space'
-                      backend: 'minecraft-create:25565'
-                    waiting:
-                      enabled: true
+                  survivalEnabled: true
+                  survivalWorkloadEnabled: true
+                  survivalHostname: 'mc.lab.mylogin.space'
+                  survivalBackend: 'minecraft-survival:25565'
+                  createEnabled: false
+                  createWorkloadEnabled: false
+                  createHostname: 'createmc.lab.mylogin.space'
+                  createBackend: 'minecraft-create:25565'
+                  waitingEnabled: true
+                  waitingWorkloadEnabled: true
 
           - clusters:
               selector:
@@ -91,16 +82,16 @@ spec:
                 routeBackendService: '{{ .routeBackendService }}'
                 routerEnabled: '{{ .routerEnabled }}'
                 k8gbEnabled: '{{ .k8gbEnabled }}'
-                survivalEnabled: '{{ .minecraftServers.survival.enabled }}'
-                survivalWorkloadEnabled: '{{ .minecraftServers.survival.workloadEnabled }}'
-                survivalHostname: '{{ .minecraftServers.survival.hostname }}'
-                survivalBackend: '{{ .minecraftServers.survival.backend }}'
-                createEnabled: '{{ .minecraftServers.create.enabled }}'
-                createWorkloadEnabled: '{{ .minecraftServers.create.workloadEnabled }}'
-                createHostname: '{{ .minecraftServers.create.hostname }}'
-                createBackend: '{{ .minecraftServers.create.backend }}'
-                waitingEnabled: '{{ .minecraftServers.waiting.enabled }}'
-                waitingWorkloadEnabled: '{{ .minecraftServers.waiting.workloadEnabled }}'
+                survivalEnabled: '{{ .survivalEnabled }}'
+                survivalWorkloadEnabled: '{{ .survivalWorkloadEnabled }}'
+                survivalHostname: '{{ .survivalHostname }}'
+                survivalBackend: '{{ .survivalBackend }}'
+                createEnabled: '{{ .createEnabled }}'
+                createWorkloadEnabled: '{{ .createWorkloadEnabled }}'
+                createHostname: '{{ .createHostname }}'
+                createBackend: '{{ .createBackend }}'
+                waitingEnabled: '{{ .waitingEnabled }}'
+                waitingWorkloadEnabled: '{{ .waitingWorkloadEnabled }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
