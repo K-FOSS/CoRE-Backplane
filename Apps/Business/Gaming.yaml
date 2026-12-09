@@ -8,17 +8,73 @@ metadata:
 
 spec:
   goTemplate: true
+  goTemplateOptions:
+    - 'missingkey=error'
   generators:
-    - merge:
-        mergeKeys:
-          - name
-
+    - matrix:
         generators:
           - list:
               elements:
-                - name: core-home1-talos-prod
-                  values:
-                    hub: true
+                - environment: 'prod'
+                  clusterEnvironment: 'prod'
+                  clusterRegion: 'yvr'
+                  namespace: 'core-prod'
+                  routeBackendService: 'minecraft-router'
+                  routerEnabled: true
+                  k8gbEnabled: true
+                  minecraftServers:
+                    survival:
+                      enabled: true
+                      workloadEnabled: true
+                      hostname: 'mc.mylogin.space'
+                      backend: 'minecraft-survival:25565'
+                    create:
+                      enabled: true
+                      workloadEnabled: true
+                      hostname: 'createmc.mylogin.space'
+                      backend: 'minecraft-create:25565'
+                    waiting:
+                      enabled: true
+                - environment: 'prod'
+                  clusterEnvironment: 'prod'
+                  clusterRegion: 'yxl'
+                  namespace: 'core-prod'
+                  routeBackendService: 'minecraft-proxy'
+                  routerEnabled: false
+                  k8gbEnabled: true
+                  minecraftServers:
+                    survival:
+                      enabled: true
+                      workloadEnabled: false
+                      hostname: 'mc.mylogin.space'
+                      backend: 'minecraft-survival.core-prod.svc.core-home1-talos-prod.home1.yvr.mylogin.space:25565'
+                    create:
+                      enabled: true
+                      workloadEnabled: false
+                      hostname: 'createmc.mylogin.space'
+                      backend: 'minecraft-create.core-prod.svc.core-home1-talos-prod.home1.yvr.mylogin.space:25565'
+                    waiting:
+                      enabled: true
+                - environment: 'lab'
+                  clusterEnvironment: 'testing'
+                  clusterRegion: 'yxl'
+                  namespace: 'core-testing'
+                  routeBackendService: 'minecraft-router'
+                  routerEnabled: true
+                  k8gbEnabled: false
+                  minecraftServers:
+                    survival:
+                      enabled: true
+                      workloadEnabled: true
+                      hostname: 'mc.lab.mylogin.space'
+                      backend: 'minecraft-survival:25565'
+                    create:
+                      enabled: false
+                      workloadEnabled: false
+                      hostname: 'createmc.lab.mylogin.space'
+                      backend: 'minecraft-create:25565'
+                    waiting:
+                      enabled: true
 
           - clusters:
               selector:
@@ -26,9 +82,25 @@ spec:
                   mylogin.space/tenant: 'core.mylogin.space'
                   resolvemy.host/computetype: 'baremetal'
                   resolvemy.host/nodetype: 'infra'
+                  resolvemy.host/env: '{{ .clusterEnvironment }}'
+                  topology.kubernetes.io/region: '{{ .clusterRegion }}'
               values:
                 clusterName: '{{ .name }}'
-                environment: 'prod'
+                environment: '{{ .environment }}'
+                namespace: '{{ .namespace }}'
+                routeBackendService: '{{ .routeBackendService }}'
+                routerEnabled: '{{ .routerEnabled }}'
+                k8gbEnabled: '{{ .k8gbEnabled }}'
+                survivalEnabled: '{{ .minecraftServers.survival.enabled }}'
+                survivalWorkloadEnabled: '{{ .minecraftServers.survival.workloadEnabled }}'
+                survivalHostname: '{{ .minecraftServers.survival.hostname }}'
+                survivalBackend: '{{ .minecraftServers.survival.backend }}'
+                createEnabled: '{{ .minecraftServers.create.enabled }}'
+                createWorkloadEnabled: '{{ .minecraftServers.create.workloadEnabled }}'
+                createHostname: '{{ .minecraftServers.create.hostname }}'
+                createBackend: '{{ .minecraftServers.create.backend }}'
+                waitingEnabled: '{{ .minecraftServers.waiting.enabled }}'
+                waitingWorkloadEnabled: '{{ .minecraftServers.waiting.workloadEnabled }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
@@ -65,11 +137,42 @@ spec:
 
         plugin:
           name: argocd-lovely-plugin
-          # env:
-          #   - name: LOVELY_HELM_MERGE
-          #     value: |-
-          #       alloy:
+          env:
+            - name: LOVELY_HELM_MERGE
+              value: |-
+                namespace: '{{ .values.namespace }}'
+                routeBackendService: '{{ .values.routeBackendService }}'
+                k8gb:
+                  enabled: {{ .values.k8gbEnabled }}
+                  hostname: 'mslb.gslb.mylogin.space'
+                  strategy: 'failover'
+                  primaryGeoTag: 'home1'
+                  dnsTtlSeconds: 30
+                minecraftServers:
+                  survival:
+                    enabled: {{ .values.survivalEnabled }}
+                    workloadEnabled: {{ .values.survivalWorkloadEnabled }}
+                    hostname: '{{ .values.survivalHostname }}'
+                    backend: '{{ .values.survivalBackend }}'
+                  create:
+                    enabled: {{ .values.createEnabled }}
+                    workloadEnabled: {{ .values.createWorkloadEnabled }}
+                    hostname: '{{ .values.createHostname }}'
+                    backend: '{{ .values.createBackend }}'
+                  waiting:
+                    enabled: {{ .values.waitingEnabled }}
+                    workloadEnabled: {{ .values.waitingWorkloadEnabled }}
+
+                router:
+                  enabled: {{ .values.routerEnabled }}
+
+                survival:
+                  serviceAnnotations:
+                    mc-router.itzg.me/externalServerName: '{{ .values.survivalHostname }}'
+                create:
+                  serviceAnnotations:
+                    mc-router.itzg.me/externalServerName: '{{ .values.createHostname }}'
 
       destination:
         server: '{{ .server }}'
-        namespace: core-testing
+        namespace: '{{ .values.namespace }}'

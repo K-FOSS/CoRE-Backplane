@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: 'minecraft-proxy'
+spec:
+  type: 'ClusterIP'
+  ports:
+    - name: 'java'
+      port: 25565
+      targetPort: 'proxy'
+      protocol: 'TCP'
+    - name: 'bedrock'
+      port: 19132
+      targetPort: 'bedrock-udp'
+      protocol: 'UDP'
+  selector:
+    app: '{{ .Release.Name }}-proxy'

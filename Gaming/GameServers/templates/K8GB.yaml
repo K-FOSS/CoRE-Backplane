@@ -1,0 +1,19 @@
+{{- if .Values.k8gb.enabled }}
+apiVersion: k8gb.io/v1beta1
+kind: Gslb
+metadata:
+  name: 'minecraft-mslb'
+  annotations:
+    k8gb.io/hostname: {{ .Values.k8gb.hostname | squote }}
+spec:
+  resourceRef:
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: TCPRoute
+    name: 'minecraft-java'
+  strategy:
+    type: {{ .Values.k8gb.strategy | squote }}
+    {{- if eq .Values.k8gb.strategy "failover" }}
+    primaryGeoTag: {{ .Values.k8gb.primaryGeoTag | squote }}
+    {{- end }}
+    dnsTtlSeconds: {{ .Values.k8gb.dnsTtlSeconds }}
+{{- end }}

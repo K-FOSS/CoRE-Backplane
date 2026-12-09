@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: 'minecraft-proxy-config'
+data:
+  velocity.toml: |
+    config-version = "2.7"
+    bind = "0.0.0.0:25565"
+    motd = "<aqua>CoRE Minecraft"
+    online-mode = true
+    force-key-authentication = true
+    player-info-forwarding-mode = "modern"
+    forwarding-secret-file = "forwarding.secret"
+    announce-forge = true
+    ping-passthrough = "all"
+    [servers]
+    {{- if .Values.minecraftServers.survival.enabled }}
+    survival = "{{ .Values.minecraftServers.survival.backend }}"
+    {{- end }}
+    {{- if .Values.minecraftServers.create.enabled }}
+    create = "{{ .Values.minecraftServers.create.backend }}"
+    {{- end }}
+    limbo = "{{ .Release.Name }}-waiting:25565"
+    try = [ "limbo" ]
+    [forced-hosts]
+    {{- if .Values.minecraftServers.survival.enabled }}
+    "{{ .Values.minecraftServers.survival.hostname }}" = [ "survival", "limbo" ]
+    {{- end }}
+    {{- if .Values.minecraftServers.create.enabled }}
+    "{{ .Values.minecraftServers.create.hostname }}" = [ "create", "limbo" ]
+    {{- end }}
+    [advanced]
+    haproxy-protocol = true
+    compression-threshold = 256
+    connection-timeout = 5000
+    read-timeout = 30000

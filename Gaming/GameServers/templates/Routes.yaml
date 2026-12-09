@@ -1,0 +1,47 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata:
+  name: 'minecraft-java'
+  labels:
+    wan-mode: 'public'
+  annotations:
+    external-dns.kubernetes.io/hostname: '{{ if .Values.minecraftServers.survival.enabled }}{{ .Values.minecraftServers.survival.hostname }}{{ if .Values.minecraftServers.create.enabled }},{{ end }}{{ end }}{{ if .Values.minecraftServers.create.enabled }}{{ .Values.minecraftServers.create.hostname }}{{ end }}'
+spec:
+  parentRefs:
+    - name: 'main-gw'
+      namespace: '{{ .Values.namespace }}'
+      sectionName: 'minecraft-java'
+  rules:
+    - backendRefs:
+        - name: '{{ .Values.routeBackendService }}'
+          port: 25565
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: UDPRoute
+metadata:
+  name: 'minecraft-bedrock'
+  labels:
+    wan-mode: 'public'
+  annotations:
+    external-dns.kubernetes.io/hostname: '{{ .Values.minecraftServers.survival.hostname }}'
+spec:
+  parentRefs:
+    - name: 'main-gw'
+      namespace: '{{ .Values.namespace }}'
+      sectionName: 'minecraft-bedrock'
+  rules:
+    - backendRefs:
+        - name: 'minecraft-proxy'
+          port: 19132
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: 'minecraft-java-proxy-protocol'
+spec:
+  targetRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: 'TCPRoute'
+      name: 'minecraft-java'
+  proxyProtocol:
+    version: 'V2'

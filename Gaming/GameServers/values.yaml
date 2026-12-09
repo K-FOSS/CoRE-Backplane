@@ -1,0 +1,244 @@
+namespace: 'core-prod'
+routeBackendService: 'minecraft-router'
+
+k8gb:
+  enabled: false
+  hostname: 'mslb.gslb.mylogin.space'
+  strategy: 'failover'
+  primaryGeoTag: 'home1'
+  dnsTtlSeconds: 30
+
+minecraftServers:
+  survival:
+    enabled: true
+    workloadEnabled: true
+    hostname: 'mc.mylogin.space'
+    backend: 'minecraft-survival:25565'
+  create:
+    enabled: true
+    workloadEnabled: true
+    hostname: 'createmc.mylogin.space'
+    backend: 'minecraft-create:25565'
+  waiting:
+    enabled: true
+    workloadEnabled: true
+
+proxy:
+  fullnameOverride: 'minecraft-proxy'
+  image:
+    repository: 'itzg/mc-proxy'
+    tag: '2026.12.0-java25'
+    pullPolicy: IfNotPresent
+  minecraftProxy:
+    type: 'VELOCITY'
+    velocityVersion: '4.3.1'
+    onlineMode: true
+    memory: '1024M'
+    configFilePath: '/server/velocity.toml'
+    plugins:
+      - 'https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/velocity'
+      - 'https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/velocity'
+      - 'https://cdn.modrinth.com/data/cOj6YqJM/versions/tz9RoCFT/Ambassador-Velocity-1.4.3-beta-all.jar'
+      - 'https://hangarcdn.papermc.io/plugins/AkselGlyholt/VelocityLimboHandler/2.0.0/VelocityLimboHandler-2.0.0.jar'
+    serviceType: 'ClusterIP'
+    extraPorts:
+      - name: 'bedrock-udp'
+        containerPort: 19132
+        protocol: 'UDP'
+        service:
+          enabled: true
+          embedded: true
+          port: 19132
+          type: 'ClusterIP'
+        port: 19132
+        ingress:
+          enabled: false
+  extraVolumes:
+    - volumeMounts:
+        - name: 'velocity-config'
+          mountPath: '/server/velocity.toml'
+          subPath: 'velocity.toml'
+        - name: 'velocity-forwarding-secret'
+          mountPath: '/server/forwarding.secret'
+          subPath: 'forwarding.secret'
+          readOnly: true
+      volumes:
+        - name: 'velocity-config'
+          configMap:
+            name: 'minecraft-proxy-config'
+        - name: 'velocity-forwarding-secret'
+          secret:
+            secretName: 'minecraft-forwarding'
+
+survival:
+  image:
+    repository: 'itzg/minecraft-server'
+    tag: '2026.12.0-java25'
+    pullPolicy: IfNotPresent
+  workloadAsStatefulSet: true
+  autoscaled: true
+  replicaCount: 0
+  terminationGracePeriodSeconds: 120
+  resources:
+    requests:
+      cpu: '500m'
+      memory: '2Gi'
+    limits:
+      cpu: '2'
+      memory: '8Gi'
+  strategyType: 'Recreate'
+  minecraftServer:
+    eula: 'TRUE'
+    version: '26.3'
+    type: 'PAPER'
+    onlineMode: false
+    gameMode: 'survival'
+    motd: 'CoRE Survival'
+    memory: '6G'
+    serviceType: 'ClusterIP'
+    autoCurseForge:
+      apiKey:
+        key: ''
+        existingSecret: ''
+  podLabels:
+    kuvel.azisaba.net/enable-server-discovery: 'true'
+    kuvel.azisaba.net/preferred-server-name: 'survival'
+  persistence:
+    storageClass: 'infra1-storage'
+    dataDir:
+      enabled: true
+      Size: '100Gi'
+  serviceAnnotations:
+    mc-router.itzg.me/externalServerName: 'mc.mylogin.space'
+    mc-router.itzg.me/proxyServerName: 'minecraft-proxy:25565'
+    mc-router.itzg.me/autoScaleDownAfter: '30m'
+  mcbackup:
+    enabled: true
+    backupOnTerminate: true
+    image:
+      repository: 'itzg/mc-backup'
+      tag: '2026.12.1'
+    backupInterval: '6h'
+    pruneBackupsDays: 30
+    backupName: 'core-survival'
+    resticRepository: '<path:CORE0_SITE1/data/Gaming/Minecraft/Survival#ResticRepository>'
+    resticEnvs:
+      RESTIC_PASSWORD:
+        valueFrom:
+          secretKeyRef:
+            name: 'minecraft-survival-backup'
+            key: 'RESTIC_PASSWORD'
+
+waiting:
+  image:
+    repository: 'itzg/minecraft-server'
+    tag: '2026.12.0-java25'
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: '100m'
+      memory: '512Mi'
+    limits:
+      cpu: '500m'
+      memory: '1Gi'
+  minecraftServer:
+    eula: 'TRUE'
+    version: '26.3'
+    type: 'PAPER'
+    onlineMode: false
+    motd: 'CoRE is starting your world'
+    memory: '512M'
+    serviceType: 'ClusterIP'
+    autoCurseForge:
+      apiKey:
+        key: ''
+        existingSecret: ''
+  persistence:
+    dataDir:
+      enabled: false
+
+router:
+  enabled: true
+  fullnameOverride: 'minecraft-router'
+  replicaCount: 2
+  image:
+    repository: 'itzg/mc-router'
+    tag: '1.57.2'
+  services:
+    minecraft:
+      type: 'ClusterIP'
+      port: 25565
+  minecraftRouter:
+    autoScale:
+      up:
+        enabled: true
+      down:
+        enabled: true
+        after: '30m'
+    useProxyProtocol: false
+  extraEnv:
+    DYNAMIC_PROXY_PROTOCOL: 'true'
+    TRUSTED_PROXIES: '172.20.52.0/22'
+    AUTO_SCALE_STATUS_RESETS_DOWN_TIMER: 'false'
+    AUTO_SCALE_WAKE_HOLD: '5m'
+    AUTO_SCALE_WAIT_TIMEOUT: '10m'
+
+create:
+  image:
+    repository: 'itzg/minecraft-server'
+    tag: '2026.12.0-java17'
+    pullPolicy: IfNotPresent
+  workloadAsStatefulSet: true
+  autoscaled: true
+  replicaCount: 0
+  terminationGracePeriodSeconds: 300
+  resources:
+    requests:
+      cpu: '1'
+      memory: '4Gi'
+    limits:
+      cpu: '4'
+      memory: '12Gi'
+  strategyType: 'Recreate'
+  minecraftServer:
+    eula: 'TRUE'
+    version: '1.20.1'
+    type: 'FORGE'
+    onlineMode: false
+    gameMode: 'survival'
+    motd: 'CoRE Create'
+    memory: '10G'
+    autoCurseForge:
+      apiKey:
+        existingSecret: 'minecraft-create-curseforge'
+        secretKey: 'cf-api-key'
+      pageUrl: 'https://www.curseforge.com/minecraft/modpacks/create-perfect-world'
+    serviceType: 'ClusterIP'
+  podLabels:
+    kuvel.azisaba.net/enable-server-discovery: 'true'
+    kuvel.azisaba.net/preferred-server-name: 'create'
+  persistence:
+    storageClass: 'infra1-storage'
+    dataDir:
+      enabled: true
+      Size: '150Gi'
+  serviceAnnotations:
+    mc-router.itzg.me/externalServerName: 'createmc.mylogin.space'
+    mc-router.itzg.me/proxyServerName: 'minecraft-proxy:25565'
+    mc-router.itzg.me/autoScaleDownAfter: '60m'
+  mcbackup:
+    enabled: true
+    backupOnTerminate: true
+    image:
+      repository: 'itzg/mc-backup'
+      tag: '2026.12.1'
+    backupInterval: '6h'
+    pruneBackupsDays: 30
+    backupName: 'core-create'
+    resticRepository: '<path:CORE0_SITE1/data/Gaming/Minecraft/Create#ResticRepository>'
+    resticEnvs:
+      RESTIC_PASSWORD:
+        valueFrom:
+          secretKeyRef:
+            name: 'minecraft-create-backup'
+            key: 'RESTIC_PASSWORD'
