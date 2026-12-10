@@ -1,4 +1,3 @@
-{{- if .Values.authentik.route.enabled }}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -8,6 +7,33 @@ spec:
     - group: 'gateway.networking.k8s.io'
       kind: HTTPRoute
       name: 'photos'
+
+  cors:
+    allowOrigins:
+      - 'https://photos.mylogin.space'
+    allowMethods:
+      - 'GET'
+      - 'HEAD'
+      - 'POST'
+      - 'PUT'
+      - 'PATCH'
+      - 'DELETE'
+      - 'OPTIONS'
+    allowHeaders:
+      - 'accept'
+      - 'authorization'
+      - 'content-type'
+      - 'origin'
+      - 'range'
+      - 'x-api-key'
+    exposeHeaders:
+      - 'content-length'
+      - 'content-range'
+      - 'etag'
+    maxAge: '600s'
+    allowCredentials: true
+
+{{- if .Values.authentik.route.enabled }}
   extAuth:
     failOpen: false
     headersToExtAuth:
