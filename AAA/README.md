@@ -47,6 +47,11 @@ without a path. See the [K8GB HTTPRoute resource reference](https://www.k8gb.io/
 and [Authentik base URL
 documentation](https://docs.goauthentik.io/install-config/configuration/#authentik_web__base_url).
 
+Both the primary and K8GB Authentik HTTPRoutes add the
+`Strict-Transport-Security: max-age=31536000; includeSubDomains` response
+header at Envoy Gateway. The header is emitted only on HTTPS Gateway routes;
+the deployment does not enable the optional preload directive.
+
 The [AAA chart values](values.yaml) set Authentik's default and session-scoped
 direct database connections to `psql-int.mylogin.space`. The [PostgreSQL fleet
 ApplicationSet](../Apps/Storage/PSQL.yaml) places the writable hub at HOME1 and
@@ -81,13 +86,12 @@ age and health check before reuse. PostgreSQL and AAA select
 their hubs independently: AAA's `hub` value controls the `authentik-core`
 credential producer, not database leadership.
 
-The DC1 Talos worker retains its older local PGPool default and local
-`psql-int.core-dc1-talos-prod.dc1.yxl.mylogin.space` direct endpoint, without
-an Authentik read-replica connection. The ApplicationSet keeps that worker at
-zero replicas. Its direct endpoint is a PostgreSQL standby and cannot support
-worker writes or session-scoped operations if the worker is enabled. Move its
-direct endpoint to a writable primary before scaling it up. The [upstream Helm
-chart's deployment templates](https://github.com/goauthentik/helm/tree/authentik-2026.8.7/charts/authentik/templates)
+Each Authentik worker pod runs two worker processes with four Dramatiq threads
+per process, providing eight concurrent background task slots per pod. This
+covers PostgreSQL `LISTEN` and advisory-lock task coordination on the shared
+writable `psql-int.mylogin.space` endpoint. The YXL ApplicationSet override
+keeps one worker pod; other clusters use the upstream chart replica default.
+The [upstream Helm chart's deployment templates](https://github.com/goauthentik/helm/tree/authentik-2026.11.0/charts/authentik/templates)
 append per-component environment entries to the shared values. Server replicas
 default to two with a PodDisruptionBudget; enabled workers and outposts depend
 on the shared database and secret-store chain.
@@ -119,6 +123,13 @@ ClusterSecretStore:
 
 Secret references in Git are not secret values. Avoid printing synchronized
 Secret contents during routine diagnostics.
+
+The LDAP outpost token is sourced by
+[`AuthentikLDAPSecrets.yaml`](templates/Authentik/LDAP/AuthentikLDAPSecrets.yaml)
+from Vault path `AAA/Authentik/LDAP` into `ldap-credentials`. The current
+deployment consumes that token for both the chart-managed LDAP outpost and the
+optional PostgreSQL-hosted LDAP sidecar; no additional Authentik Workspace is
+needed while that token remains synchronized.
 
 ## Prerequisites
 
@@ -307,9 +318,16 @@ default and should be treated as legacy rather than a general OpenLDAP chart.
 `idp.gslb.mylogin.space` K8GB route. Neither route uses the
 `wan-mode` label: the K8GB route publishes its explicit hostname through the
 ExternalDNS annotations and K8GB's `Gslb` resource advertises the global
-hostname. Each HTTPRoute retries five times for HTTP 404/500 responses with a
-100 ms backoff and has unlimited route/backend request timeouts. A
-SecurityPolicy applies CORS rules to both routes.
+hostname. Each route has a dedicated `/outpost.goauthentik.io` rule with
+30-second backend and 45-second request timeouts, while the general `/` rule
+allows 60 seconds to the backend and 75 seconds end-to-end. The general rule
+also retries five times for HTTP 404/500 responses with a 100 ms backoff. A
+SecurityPolicy applies CORS rules to both routes, while the shared
+BackendTrafficPolicy supplies circuit breaking and least-request balancing
+without overriding the per-path timeouts. It caps each Envoy backend cluster at
+1024 connections, 1024 parallel requests, and 1024 pending requests, matching
+the configured Authentik web concurrency envelope without allowing an
+unbounded Envoy queue.
 
 The ReferenceGrant permits SecurityPolicies from a fixed set of namespaces to
 reference the Authentik server and proxy Services. Adding a namespace expands
@@ -379,26 +397,33 @@ Before syncing, inspect:
 - CRD/API compatibility for Authentik, External Secrets, Gateway/Envoy, and
   Crossplane resources.
 
-The Authentik LDAP and proxy outpost resource requests and limits are defined
+The Authentik server uses an HPA with two to four replicas, scaling at 70% CPU
+or 80% memory utilization. Its resource requests and limits are defined in
+[`values.yaml`](values.yaml) so those utilization targets are measurable. The
+Authentik HTTP routes use an Envoy Gateway `BackendTrafficPolicy` with a 1,024
+connection circuit-breaker limit and least-request load balancing, so new
+sessions prefer the Authentik replica with the fewest active requests.
+Authentik LDAP and proxy outpost resource requests and limits are defined
 in [`values.yaml`](values.yaml) under `authentik.ldap.resources` and
-`authentik.proxy.resources`; the fleet ApplicationSet only supplies
+`authentik.ldap.server.resources` and `authentik.proxy.resources`; the fleet
+ApplicationSet only supplies
 cluster-specific topology and endpoint settings.
 
-Adding or removing a server read replica requires restarting its pods.
-Before reconciliation, verify all five rendered replica hosts and the
-`aaa-authentik-read-replica` ConfigMap on DC1 Talos and HOME1. Confirm each
-`psql-int-replica-N` hostname resolves to the pod IP selected by its headless
-Service, each target is in recovery, and cross-site pod routing and TLS work.
+Changing the server read-replica endpoint requires restarting its pods. Before
+reconciliation, verify the rendered site-local `psql-int-rep` hostname and the
+`aaa-authentik-read-replica` ConfigMap on DC1 Talos and HOME1. Confirm the
+Service resolves to healthy standby backends and cross-site routing and TLS
+work.
 On DC1 Talos, confirm PGPool sees a writable HOME1 backend and the global
 `psql-int.mylogin.space` name resolves to its master. After reconciliation,
-confirm server writes reach the primary, eligible reads reach all five standby
-pods, and replication lag permits
+confirm server writes reach the primary, eligible reads reach the site-local
+replica Service, and replication lag permits
 complete browser login, OIDC token issuance, and outpost authentication. A
 reachable PostgreSQL standby alone does
 not prove Authentik is healthy: replica lag can make recent writes invisible to
 the next read, and loss of all replica endpoints can interrupt reads even while
 the global primary remains available. If the PostgreSQL hub moves, update the
-AAA read-replica site selection in the same change and validate all endpoints
+AAA read-replica site selection in the same change and validate the endpoint
 before rolling Authentik. To roll back read replicas for a cluster, clear its
 `readReplicaHosts` ApplicationSet list and reconcile the server Deployment;
 eligible reads then return to the primary. Roll back the DC1 server routing by
