@@ -203,7 +203,7 @@ controllers:
       main:
         image:
           repository: 'ghcr.io/immich-app/immich-machine-learning'
-          tag: {{ printf "%s-%s" $.Values.immich.version (include "photos.mlImageTag" $runner) | squote }}
+          tag: {{ printf "%s-%s" ($runner.imageVersion | default $.Values.immich.version) (include "photos.mlImageTag" $runner) | squote }}
           digest: {{ required (printf "immich.mlImageDigests.%s is required" $runner.type) (index $.Values.immich.mlImageDigests $runner.type) | squote }}
         {{- with $runner.resources }}
         resources:
@@ -264,6 +264,15 @@ route:
         sectionName: '{{ .Values.pubgateway.sectionName }}'
         namespace: '{{ .Values.pubgateway.namespace }}'
     rules:
+      - matches:
+          - path:
+              type: 'PathPrefix'
+              value: '/api/socket.io'
+        backendRefs:
+          - kind: 'Service'
+            port: 2283
+            identifier: 'server'
+            weight: 1
       - matches:
           - path:
               type: 'Exact'

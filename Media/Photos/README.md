@@ -1,6 +1,6 @@
 # Photos
 
-This rendering unit deploys Immich `v3.4.1` directly with the [BJW-S common
+This rendering unit deploys Immich `v3.4.2` directly with the [BJW-S common
 library](https://github.com/bjw-s-labs/helm-charts/tree/common-5.0.1/charts/library/common)
 at `photos.mylogin.space`. The server and machine-learning workloads remain
 `photos-server` and `photos-machine-learning`; the shared Dragonfly TLS proxy
@@ -21,8 +21,8 @@ database. See [Immich's Smart Search model guidance](https://docs.immich.app/fea
 
 The chart currently deploys Immich's API and microservices together in the
 single `photos-server` Deployment. The deployment does not override Immich's
-worker selection; this follows the v3.4.1 server process model described in
-the [upstream worker source](https://github.com/immich-app/immich/blob/v3.4.1/server/src/main.ts).
+worker selection; this follows the v3.4.2 server process model described in
+the [upstream worker source](https://github.com/immich-app/immich/blob/v3.4.2/server/src/main.ts).
 
 The Immich library is a dedicated `50Gi` Longhorn `ReadWriteMany` PVC named
 `photos-library`, using the `photos-library` StorageClass. The StorageClass
@@ -70,8 +70,9 @@ The connection Secret is published by the [Crossplane Terraform provider](https:
 Workspace rather than by a separate OIDC password generator.
 
 The Intel machine-learning Deployment is pinned to the `laptop2` Kubernetes
-node and uses Immich's `v3.4.1-openvino` image with the host `/dev/dri` device
-directory. CUDA runners use the `v3.4.1-cuda` image and inherit their configured
+node and remains on Immich's `v3.4.1-openvino` image with the host `/dev/dri`
+device directory because upstream does not publish a `v3.4.2-openvino` image.
+CUDA runners use the `v3.4.2-cuda` image and inherit their configured
 NVIDIA resource and scheduling constraints. See Immich's [ML hardware acceleration documentation](https://docs.immich.app/features/ml-hardware-acceleration/).
 The Dragonfly password is pulled into the namespace by an
 [ExternalSecret](https://external-secrets.io/latest/api/externalsecret/)
@@ -83,6 +84,13 @@ The route uses Immich's native OIDC integration with Authentik; it must not be
 wrapped in the repository's Authentik Envoy external-authorization policy,
 because that policy intercepts Immich's `/auth/login` and OIDC callback. Access
 is restricted by the Authentik OIDC application's `Media Consumers` binding.
+The route's Envoy Gateway [`SecurityPolicy` CORS configuration](https://gateway.envoyproxy.io/v1.10/tasks/security/cors/)
+allows only the exact `https://photos.mylogin.space` origin, with an explicit
+method and header list. CORS is a browser control and does not replace
+Authentik or Immich authorization for non-browser clients.
+The HTTPRoute has a dedicated `/api/socket.io` `PathPrefix` rule for Immich's
+Socket.IO WebSocket handshake, while the catch-all rule continues to serve the
+web and API paths. See Immich's [reverse-proxy WebSocket guidance](https://docs.immich.app/administration/reverse-proxy/).
 The exact `/api/search/smart` route allows up to two hours for the backend
 request so large Smart Search queries can complete; the remaining paths use the
 HTTPRoute defaults.
