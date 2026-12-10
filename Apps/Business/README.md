@@ -380,13 +380,16 @@ configured hostname.
 
 ## Social/Fediverse
 
-[Social/Fediverse.yaml](Social/Fediverse.yaml) owns the production YVR
-deployment rendered from the [CoRE Fediverse chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Social/Fediverse).
-It is restricted to `core-home1-talos-prod` and reconciles into `core-prod`
-through the Lovely renderer. The ApplicationSet patches the selected
-environment, region, datacentre, and cluster name/domain into the chart values.
-It also configures the public `mastodon.mylogin.space` hostname, the
-site-local PostgreSQL and S3 providers, and the `main-gw` HTTPS listener. The
+[Social/Fediverse.yaml](Social/Fediverse.yaml) owns the production YVR and
+DC1 deployments rendered from the [CoRE Fediverse chart](https://writemy.codes/CoRE/CoRE-Business/src/branch/main/Social/Fediverse).
+The YVR profile retains the full default social stack. The DC1 profile exposes
+only the Bluesky/Witchsky web experience; its Bluesky PDS and Tranquil services
+remain enabled as required web-login and protocol backends, while Mastodon is
+disabled. Both profiles reconcile into `core-prod` through the Lovely renderer.
+The ApplicationSet patches the selected environment, region, datacentre, and
+cluster name/domain into the chart values. It also configures the public
+`mastodon.mylogin.space` hostname, the site-local PostgreSQL and S3 providers,
+and the `main-gw` HTTPS listener. The
 `social-fediverse-mastodon` Secret must already exist in `core-prod` with the
 Mastodon runtime keys; this ApplicationSet references the Secret but does not
 create or store its values. The chart's current values and prerequisites are
