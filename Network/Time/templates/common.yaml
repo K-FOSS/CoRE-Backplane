@@ -150,8 +150,6 @@ controllers:
             exporter: []
             permissions: []
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled }}
-            key-sync-init:
-              - path: '/var/lib/chrony'
             key-sync:
               - path: '/var/lib/chrony'
 {{- end }}
@@ -171,43 +169,6 @@ controllers:
           runAsNonRoot: false
           runAsUser: 0
           runAsGroup: 0
-{{- if and .Values.nts.enabled .Values.ntsScaling.enabled }}
-      key-sync-init:
-        image:
-          repository: {{ .Values.images.chrony.repository | quote }}
-          tag: {{ .Values.images.chrony.tag | quote }}
-          pullPolicy: {{ .Values.images.chrony.pullPolicy }}
-        command:
-          - '/bin/sh'
-          - '-c'
-          - |
-            set -eu
-            canonical='/var/lib/nts-canonical/ntskeys'
-            local='/var/lib/chrony/ntskeys'
-            attempt=0
-            while [ "$attempt" -lt 60 ]; do
-              if [ -s "$canonical" ] && [ "$(stat -c %a "$canonical")" = 600 ] && [ "$(stat -c %u:%g "$canonical")" = '100:101' ]; then
-                tmp="${local}.tmp.$$"
-                cp "$canonical" "$tmp"
-                chmod 600 "$tmp"
-                sync
-                mv -f "$tmp" "$local"
-                test -s "$local"
-                exit 0
-              fi
-              attempt=$((attempt + 1))
-              sleep 2
-            done
-            exit 1
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop: ['ALL']
-          privileged: false
-          runAsNonRoot: true
-          runAsUser: 100
-          runAsGroup: 101
-{{- end }}
     pod:
       automountServiceAccountToken: false
 {{- if .Values.cpuDra.enabled }}
@@ -391,43 +352,37 @@ controllers:
             status='/run/key-sync/status'
             mkdir -p '/run/key-sync'
             loaded=0
-            backoff={{ .Values.keyAuthority.retryInitialSeconds }}
             sync_interval={{ .Values.keyAuthority.syncInterval }}
             while :; do
-              wait_for=$backoff
-              [ "$loaded" = 1 ] && wait_for=$sync_interval
+              wait_for=1
               if [ -s "$canonical" ]; then
                 mode=$(stat -c %a "$canonical" 2>/dev/null || true)
                 owner=$(stat -c %u:%g "$canonical" 2>/dev/null || true)
                 if [ "$mode" = 600 ] && [ "$owner" = '100:101' ]; then
-                  generation="$(stat -c '%Y:%s' "$canonical")"
+                  generation="$(stat -c '%Y:%s' "$canonical" 2>/dev/null || true)"
                   current="$(stat -c '%Y:%s' "$local" 2>/dev/null || true)"
-                  if [ "$loaded" = 0 ] || [ "$generation" != "$current" ]; then
+                  if [ -n "$generation" ] && { [ "$loaded" = 0 ] || [ "$generation" != "$current" ]; }; then
                     tmp="${local}.tmp.$$"
                     backup="${local}.bak.$$"
                     [ -s "$local" ] && cp "$local" "$backup" || true
-                    cp "$canonical" "$tmp"
-                    chmod 600 "$tmp"
-                    sync
-                    mv -f "$tmp" "$local"
-                    if chronyc rekey >/dev/null 2>&1 && chronyc tracking >/dev/null 2>&1; then
-                      printf '%s\n' "$generation" > "$status"
-                      rm -f "$backup"
-                      loaded=1
-                      backoff={{ .Values.keyAuthority.retryInitialSeconds }}
-                      wait_for=$sync_interval
+                    if cp "$canonical" "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$local"; then
+                      if chronyc rekey >/dev/null 2>&1 && chronyc tracking >/dev/null 2>&1; then
+                        printf '%s\n' "$generation" > "$status"
+                        rm -f "$backup"
+                        loaded=1
+                        wait_for=$sync_interval
+                      else
+                        [ -s "$backup" ] && mv -f "$backup" "$local" || true
+                      fi
                     else
-                      [ -s "$backup" ] && mv -f "$backup" "$local" || true
-                      wait_for=$backoff
+                      rm -f "$tmp"
                     fi
+                  else
+                    [ "$loaded" = 1 ] && wait_for=$sync_interval
                   fi
                 fi
               fi
               sleep "$wait_for"
-              if [ "$wait_for" = "$backoff" ] && [ "$backoff" -lt {{ .Values.keyAuthority.retryMaxSeconds }} ]; then
-                backoff=$((backoff * 2))
-                [ "$backoff" -le {{ .Values.keyAuthority.retryMaxSeconds }} ] || backoff={{ .Values.keyAuthority.retryMaxSeconds }}
-              fi
             done
         securityContext:
           allowPrivilegeEscalation: false
@@ -634,8 +589,6 @@ persistence:
         permissions:
           - path: '/run/chrony'
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled }}
-        key-sync-init:
-          - path: '/run/chrony'
         key-sync:
           - path: '/run/chrony'
 {{- end }}
@@ -652,7 +605,6 @@ persistence:
         exporter: []
         permissions: []
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled }}
-        key-sync-init: []
         key-sync: []
 {{- end }}
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled .Values.keyAuthority.enabled }}
@@ -684,9 +636,6 @@ persistence:
         main: []
         exporter: []
         permissions: []
-        key-sync-init:
-          - path: '/var/lib/nts-canonical'
-            readOnly: true
         key-sync:
           - path: '/var/lib/nts-canonical'
             readOnly: true
@@ -700,7 +649,6 @@ persistence:
         main: []
         exporter: []
         permissions: []
-        key-sync-init: []
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled }}
         key-sync:
           - path: '/run/key-sync'
