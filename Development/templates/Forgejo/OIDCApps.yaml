@@ -61,7 +61,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: 'FORGEJO_URL'
-              value: 'http://{{ $.Values.forgejo.fullnameOverride }}-http:3000'
+              value: 'http://{{ $.Values.forgejo.fullnameOverride }}-http.{{ $.Release.Namespace }}.svc.{{ $.Values.cluster.domain }}:3000'
             - name: 'APP_NAME'
               value: '{{ .name }}'
             - name: 'REDIRECT_URL'
@@ -91,7 +91,7 @@ spec:
           command: ['/bin/sh', '-ec']
           args:
             - |-
-              api='https://kubernetes.default.svc'
+              api='https://kubernetes.default.svc.{{ $.Values.cluster.domain }}'
               auth="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)"
               ca='/var/run/secrets/kubernetes.io/serviceaccount/ca.crt'
               secret_url="${api}/api/v1/namespaces/${NAMESPACE}/secrets/${SECRET_NAME}"
