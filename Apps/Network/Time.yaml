@@ -14,6 +14,7 @@ spec:
               elements:
                 - name: core-dc1-talos-prod
                   values:
+                    cpuDra: true
                     ntp:
                       address:
                         ipv4: '66.165.222.123'
@@ -52,6 +53,8 @@ spec:
           env:
             - name: LOVELY_HELM_MERGE
               value: |-
+                cpuDra:
+                  enabled: {{ default false .values.cpuDra }}
                 service:
                   main:
                     annotations:

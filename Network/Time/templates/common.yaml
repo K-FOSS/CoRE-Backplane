@@ -24,6 +24,12 @@
 {{- end }}
 
 {{- define "core-network-time.commonValues" -}}
+{{- $chronyResources := deepCopy .Values.chrony.resources -}}
+{{- if .Values.cpuDra.enabled }}
+{{- $_ := set (get $chronyResources "limits") "cpu" "1" -}}
+{{- $_ := set (get $chronyResources "requests") "cpu" "1" -}}
+{{- end }}
+
 global:
   nameOverride: {{ .Values.global.nameOverride | quote }}
   fullnameOverride: {{ .Values.global.nameOverride | quote }}
@@ -204,6 +210,11 @@ controllers:
 {{- end }}
     pod:
       automountServiceAccountToken: false
+{{- if .Values.cpuDra.enabled }}
+      resourceClaims:
+        - name: 'chrony-cpu'
+          resourceClaimTemplateName: '{{ printf "%s-%s-chrony-cpu" .Release.Name .Values.global.nameOverride }}'
+{{- end }}
       affinity:
         podAntiAffinity:
 {{ toYaml .Values.chrony.antiAffinity | nindent 10 }}
@@ -255,7 +266,8 @@ controllers:
             $NTP_SOURCES
             EOF
             printf '%s\n' 'allow all' 'driftfile /var/lib/chrony/chrony.drift' >> /etc/chrony/chrony.conf
-            printf '%s\n' 'bindcmdaddress 0.0.0.0' 'cmdport 323' 'opencommands tracking sources clients' >> /etc/chrony/chrony.conf
+            printf '%s\n' 'bindcmdaddress 0.0.0.0' 'cmdport 323' 'opencommands tracking sources clients serverstats' >> /etc/chrony/chrony.conf
+            printf '%s\n' 'clientloglimit {{ .Values.chrony.clientLogLimit }}' >> /etc/chrony/chrony.conf
 {{- range .Values.ntp.dashboardCommandCidrs }}
             printf '%s\n' 'cmdallow {{ . }}' >> /etc/chrony/chrony.conf
 {{- end }}
@@ -293,7 +305,11 @@ controllers:
           privileged: false
           readOnlyRootFilesystem: true
         resources:
-{{ toYaml .Values.chrony.resources | nindent 10 }}
+{{ toYaml $chronyResources | nindent 10 }}
+{{- if .Values.cpuDra.enabled }}
+          claims:
+            - name: 'chrony-cpu'
+{{- end }}
         probes:
           liveness:
             enabled: true
@@ -332,7 +348,13 @@ controllers:
           repository: {{ .Values.images.exporter.repository | quote }}
           tag: {{ .Values.images.exporter.tag | quote }}
           pullPolicy: {{ .Values.images.exporter.pullPolicy }}
-        args: ['--chrony.address=127.0.0.1:323', '--collector.sourcestats']
+        args:
+          - '--chrony.address=unix:///run/chrony/chronyd.sock'
+          - '--collector.sourcestats'
+          - '--collector.sources.with-ntpdata'
+          - '--collector.serverstats'
+          - '--collector.clients'
+          - '--collector.authdata'
         ports:
           - name: 'metrics'
             containerPort: 9123
@@ -807,3 +829,20 @@ networkpolicies:
 {{- $commonValues := include "core-network-time.commonValues" . | fromYaml -}}
 {{- $_ := merge .Values $commonValues -}}
 {{ include "bjw-s.common.loader.generate" . }}
+{{- if .Values.cpuDra.enabled }}
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: '{{ printf "%s-%s-chrony-cpu" .Release.Name .Values.global.nameOverride }}'
+spec:
+  spec:
+    devices:
+      requests:
+        - name: 'cpus'
+          exactly:
+            deviceClassName: 'dra.cpu'
+            capacity:
+              requests:
+                dra.cpu/cpu: '1'
+{{- end }}

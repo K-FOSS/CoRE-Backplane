@@ -14,7 +14,7 @@ images:
     pullPolicy: 'IfNotPresent'
   exporter:
     repository: 'superque/chrony-exporter-linux-amd64'
-    tag: 'v0.13.3@sha256:a47168fb01648d93f46f83c0f1c6b8266cc592d088f6d681d7763ec3e4d5a383'
+    tag: 'v0.16.0@sha256:b3a2413bf289a5c85b9729895a648ae198bc123ca04696b3e40091f5b48e53aa'
     pullPolicy: 'IfNotPresent'
   ntpDashboard:
     repository: 'nighthawkatl/ntp-dashboard'
@@ -53,12 +53,16 @@ ntp:
   logLevel: '1'
   noClientLog: false
 
+cpuDra:
+  enabled: false
+
 chrony:
   replicas: 2
   # Serving replicas must never generate independent cookie keys.
   ntsrotate: 0
   ntsprocesses: 2
   maxntsconnections: 100
+  clientLogLimit: '524288'
   stateSize: '1Gi'
   stateStorageClass: ''
   resources:
