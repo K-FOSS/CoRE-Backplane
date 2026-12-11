@@ -91,7 +91,7 @@ spec:
                               forgejo:
                                 enabled: true
                                 runners: true
-                                hostname: 'writemy.codes'
+                                hostname: 'slop.writemy.codes'
                               giteaMirror:
                                 enabled: true
                                 hostname: 'mirror.core-home1-talos-prod.home1.yvr.mylogin.space'
@@ -622,6 +622,14 @@ spec:
                               - kind: Service
                                 name: '{{ .values.clusterName }}-development-forgejo-http'
                                 port: 3000
+
+                  - target:
+                      kind: HTTPRoute
+                      name: '{{ .values.clusterName }}-development-forgejo'
+                    patch: |
+                      - op: add
+                        path: /metadata/labels/wan-mode
+                        value: 'public'
                 {{ if and .values.forgejo.enabled .values.forgejo.runners }}
                   - target:
                       kind: Deployment
@@ -680,13 +688,6 @@ spec:
                         from: /spec/template/spec/initContainers/1
                         path: /spec/template/spec/initContainers/2
 
-                  - target:
-                      kind: HTTPRoute
-                      name: '{{ .values.clusterName }}-development-forgejo'
-                    patch: |
-                      - op: add
-                        path: /metadata/labels/wan-mode
-                        value: 'public'
                   {{ end }}
 
                 {{ end }}
