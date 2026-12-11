@@ -1,0 +1,112 @@
+{{- $ciliumPodMonitor := dig "podMonitor" (dict) .Values.cilium.prometheus }}
+{{- if .Values.cilium.prometheus.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: 'cilium-agent'
+  namespace: 'kube-system'
+  labels:
+    app.kubernetes.io/part-of: 'cilium'
+    app.kubernetes.io/name: 'cilium-agent'
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: 'cilium-agent'
+  podMetricsEndpoints:
+    - port: 'prometheus'
+      path: '/metrics'
+      interval: '10s'
+      honorLabels: true
+      {{- with $ciliumPodMonitor.relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $ciliumPodMonitor.metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  podTargetLabels:
+    - 'k8s-app'
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: 'cilium-operator'
+  namespace: 'kube-system'
+  labels:
+    app.kubernetes.io/part-of: 'cilium'
+    app.kubernetes.io/name: 'cilium-operator'
+spec:
+  selector:
+    matchLabels:
+      io.cilium/app: 'operator'
+      name: 'cilium-operator'
+  podMetricsEndpoints:
+    - port: 'prometheus'
+      path: '/metrics'
+      interval: '10s'
+      honorLabels: true
+  podTargetLabels:
+    - 'io.cilium/app'
+---
+{{- end }}
+{{- $externalDNS := index .Values "cf-dns" }}
+{{- $externalDNSMetrics := $externalDNS.metrics | default dict }}
+{{- $externalDNSPodMonitor := $externalDNSMetrics.podMonitor | default dict }}
+{{- if $externalDNS.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: 'external-dns-core-cf'
+  namespace: 'kube-system'
+  labels:
+    app.kubernetes.io/part-of: 'core-network-base'
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: 'network-base'
+      app.kubernetes.io/name: 'cf-dns'
+  podMetricsEndpoints:
+    - port: 'http'
+      path: '/metrics'
+      interval: {{ $externalDNSPodMonitor.interval | default "30s" | squote }}
+      scrapeTimeout: {{ $externalDNSPodMonitor.scrapeTimeout | default "10s" | squote }}
+---
+{{- end }}
+{{- $frrK8s := index .Values "frr-k8s" }}
+{{- if $frrK8s.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: 'frr-k8s'
+  namespace: 'kube-system'
+  labels:
+    app.kubernetes.io/part-of: 'core-network-base'
+    app.kubernetes.io/name: 'frr-k8s'
+spec:
+  jobLabel: 'app.kubernetes.io/name'
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: 'frr-k8s'
+      app.kubernetes.io/instance: 'network-base'
+      app.kubernetes.io/component: 'frr-k8s'
+  podMetricsEndpoints:
+    - port: 'metricshttps'
+      honorLabels: true
+      scheme: 'https'
+      tlsConfig:
+        insecureSkipVerify: true
+      bearerTokenFile: '/var/run/secrets/kubernetes.io/serviceaccount/token'
+      relabelings:
+        - sourceLabels: ['__meta_kubernetes_pod_node_name']
+          targetLabel: 'node'
+    - port: 'frrmetricshttps'
+      honorLabels: true
+      scheme: 'https'
+      tlsConfig:
+        insecureSkipVerify: true
+      bearerTokenFile: '/var/run/secrets/kubernetes.io/serviceaccount/token'
+      relabelings:
+        - sourceLabels: ['__meta_kubernetes_pod_node_name']
+          targetLabel: 'node'
+{{- end }}

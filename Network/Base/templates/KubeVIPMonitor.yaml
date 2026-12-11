@@ -1,6 +1,6 @@
 {{- if and .Values.kubeVip.enabled .Values.kubeVip.metrics.enabled .Values.kubeVip.metrics.serviceMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
+kind: PodMonitor
 metadata:
   name: 'kube-vip'
   namespace: 'kube-system'
@@ -14,7 +14,7 @@ spec:
     matchLabels:
       app.kubernetes.io/name: 'kube-vip'
       app.kubernetes.io/component: 'metrics'
-  endpoints:
+  podMetricsEndpoints:
     - port: 'metrics'
       path: '/metrics'
       interval: {{ .Values.kubeVip.metrics.serviceMonitor.interval | squote }}

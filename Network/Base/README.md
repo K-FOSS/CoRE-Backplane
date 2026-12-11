@@ -49,11 +49,11 @@ sessions, DNS publication, gateways, load balancers, or SR-IOV allocations work.
 | [SR-IOV network device plugin](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/tree/b0b51cb08961c336c3759bbd170b6e3f2907f3af) | The remote manifest currently tracks `master`; the pinned image was built from [commit `b0b51cb0`](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/commit/b0b51cb08961c336c3759bbd170b6e3f2907f3af), whose [commit-specific manifest](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/blob/b0b51cb08961c336c3759bbd170b6e3f2907f3af/deployments/sriovdp-daemonset.yaml) is a remote Kustomize resource. The local and ApplicationSet patches use the mutable `latest` tag but deploy [digest `sha256:679e56b6a56c74c21717fadb18b35a21d0fe61cf4ad5ad31471dfe31f883df33`](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkgs/container/sriov-network-device-plugin). Helm renders `sriovdp-config`, and the owning ApplicationSet supplies its resource pools through `sriovDevicePlugin.resourceList`. The local patch sets the `kube-sriovdp` CPU request to `16m`; the ApplicationSet also sets its memory request to `40Mi`. Limits retain upstream values. |
 | [SR-IOV Network Operator](https://github.com/k8snetworkplumbingwg/sriov-network-operator/blob/v1.6.0/deployment/sriov-network-operator-chart/README.md) | Optional Helm dependency pinned to chart v1.6.0. It is disabled in `values.yaml`; the standalone SR-IOV CNI and device plugin remain enabled independently. |
 
-| [ExternalDNS v0.18.0](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.18.0), packaged by [Bitnami chart 9.0.3](https://github.com/bitnami/charts/tree/external-dns/9.0.3/bitnami/external-dns), with [Cloudflare](https://github.com/kubernetes-sigs/external-dns/blob/v0.18.0/docs/tutorials/cloudflare.md) | Enabled under the `cf-dns` value key with `fullnameOverride: external-dns-core-cf`; it publishes public records selected by `wan-mode=public`. Its native metrics endpoint and ServiceMonitor are configurable under `cf-dns.metrics` and default to 30-second intervals with 10-second scrape timeouts. The stack imports [Grafana External DNS dashboard 23969 revision 1](https://grafana.com/grafana/dashboards/23969-external-dns/) from its pinned [dashboard JSON revision](https://grafana.com/api/dashboards/23969/revisions/1/download) into `Network/Base/ExternalDNS`. Credentials come from the referenced Kubernetes Secret and must not be committed here. |
+| [ExternalDNS v0.18.0](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.18.0), packaged by [Bitnami chart 9.0.3](https://github.com/bitnami/charts/tree/external-dns/9.0.3/bitnami/external-dns), with [Cloudflare](https://github.com/kubernetes-sigs/external-dns/blob/v0.18.0/docs/tutorials/cloudflare.md) | Enabled under the `cf-dns` value key with `fullnameOverride: external-dns-core-cf`; it publishes only public records selected by `wan-mode=public`, including matching `DNSEndpoint` CRs. K8GB-generated `DNSEndpoint` CRs use `k8gb.io/dnstype=local` and are not selected by this controller. The cluster uses one shared `externaldns.k8s.io/v1alpha1` `DNSEndpoint` CRD; ownership is separated by labels rather than duplicate CRDs. Its native metrics endpoint is scraped by a repository-managed PodMonitor configured under `cf-dns.metrics`, with 30-second intervals and 10-second scrape timeouts. The stack imports [Grafana External DNS dashboard 23969 revision 1](https://grafana.com/grafana/dashboards/23969-external-dns/) from its pinned [dashboard JSON revision](https://grafana.com/api/dashboards/23969/revisions/1/download) into `Network/Base/ExternalDNS`. Credentials come from the referenced Kubernetes Secret and must not be committed here. |
 | [PureLB](https://purelb.gitlab.io/purelb/) | Enabled Helm dependency using the Cilium announcer and `purelb.io/purelb` load-balancer class. |
-| [KubeVIP](https://kube-vip.io/docs/usage/kubernetes-services/) and [kube-vip-cloud-provider](https://kube-vip.io/docs/usage/cloud-provider/) | Optional KubeVIP v1.2.4 LoadBalancer implementation using ARP on a Multus secondary network; the image is pinned to its multi-architecture digest. KubeVIP metrics are configurable under `kubeVip.metrics` and exposed through a dedicated Service and ServiceMonitor by default at 30-second intervals with 10-second scrape timeouts. Separate load-balancer class `kube-vip.io/kube-vip-class`; disabled by default. See the [KubeVIP v1.2.4 release](https://github.com/kube-vip/kube-vip/releases/tag/v1.2.4) and [cloud-provider source](https://github.com/kube-vip/kube-vip-cloud-provider). |
+| [KubeVIP](https://kube-vip.io/docs/usage/kubernetes-services/) and [kube-vip-cloud-provider](https://kube-vip.io/docs/usage/cloud-provider/) | Optional KubeVIP v1.2.4 LoadBalancer implementation using ARP on a Multus secondary network; the image is pinned to its multi-architecture digest. KubeVIP metrics are configurable under `kubeVip.metrics` and exposed through a dedicated Service and PodMonitor by default at 30-second intervals with 10-second scrape timeouts. Separate load-balancer class `kube-vip.io/kube-vip-class`; disabled by default. See the [KubeVIP v1.2.4 release](https://github.com/kube-vip/kube-vip/releases/tag/v1.2.4) and [cloud-provider source](https://github.com/kube-vip/kube-vip-cloud-provider). |
 | [netshoot](https://github.com/nicolaka/netshoot) | Optional `netshoot` diagnostic sidecar in the KubeVIP DaemonSet. It shares the pod network namespace and is enabled for Home1; its image is pinned to `ghcr.io/nicolaka/netshoot:v0.16`. |
-| [Envoy Gateway v1.10.0](https://gateway.envoyproxy.io/news/releases/v1.10/) | Enabled OCI Helm dependencies with two replicas, controller and proxy Prometheus monitoring, the pinned [Gateway chart](https://github.com/envoyproxy/gateway/tree/v1.10.0/charts/gateway-helm) and [Gateway Add-ons chart](https://github.com/envoyproxy/gateway/tree/v1.10.0/charts/gateway-addons-helm), Envoy dashboards, and Backend and EnvoyPatchPolicy extension APIs. The controller uses `v1.10.0@sha256:c2243d43518bed91d3ed8c2db849a4b7a14ac9b96eb019f2ab104bb1ca8572b1`; the managed proxy uses `distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded`. Follow its [Helm installation and upgrade guidance](https://gateway.envoyproxy.io/docs/install/install-helm/) and [Grafana integration guidance](https://gateway.envoyproxy.io/latest/tasks/observability/grafana-integration/). |
+| [Envoy Gateway v1.10.1](https://gateway.envoyproxy.io/news/releases/notes/v1.10.1/) | Enabled OCI Helm dependencies with two replicas, controller and proxy Prometheus monitoring, the pinned [Gateway chart](https://github.com/envoyproxy/gateway/tree/v1.10.1/charts/gateway-helm) and [Gateway Add-ons chart](https://github.com/envoyproxy/gateway/tree/v1.10.1/charts/gateway-addons-helm), Envoy dashboards, and Backend and EnvoyPatchPolicy extension APIs. The controller uses `v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd`; the managed proxy remains `distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded`. Follow its [Helm installation and upgrade guidance](https://gateway.envoyproxy.io/docs/install/install-helm/) and [Grafana integration guidance](https://gateway.envoyproxy.io/latest/tasks/observability/grafana-integration/). |
 | [FRR-K8s](https://github.com/metallb/frr-k8s) | Enabled Helm dependency. The ApplicationSet replaces its startup daemon configuration and permits incoming BGP connections. |
 
 The planned YXL migration to DRA keeps Multus and SR-IOV CNI for attachment
@@ -75,7 +75,7 @@ The primary value groups are `cilium`, `hubble`, `sriov-network-operator`, `cf-d
 belong in the owning ApplicationSet rather than as additional literals in this
 directory.
 
-The pinned [Gateway Add-ons Helm chart](https://github.com/envoyproxy/gateway/tree/v1.10.0/charts/gateway-addons-helm)
+The pinned [Gateway Add-ons Helm chart](https://github.com/envoyproxy/gateway/tree/v1.10.1/charts/gateway-addons-helm)
 is enabled only for its bundled Envoy dashboard ConfigMap. Its Prometheus,
 Grafana, Fluent Bit, Alloy, Loki, Tempo, and OpenTelemetry Collector
 dependencies remain disabled because those shared services are owned by other
@@ -98,10 +98,10 @@ as route objects.
 
 The pinned [Cilium 1.20.5 Helm chart](https://github.com/cilium/cilium/tree/v1.20.5/install/kubernetes/cilium)
 is the source for its upstream agent, Operator, and Hubble dashboards. The
-agent dashboard and its ServiceMonitor were already enabled. The Operator
-ServiceMonitor and dashboard are now enabled as well. On DC1, where the
+agent dashboard and its PodMonitor were already enabled. The Operator
+PodMonitor and dashboard are now enabled as well. On DC1, where the
 ApplicationSet already enables Hubble, this configuration also enables its
-native metrics exporter, ServiceMonitor, and all four upstream Hubble
+native metrics exporter, PodMonitor, and all four upstream Hubble
 dashboards. They are imported from ConfigMaps in `kube-system` by the
 [Observability/Dashboards syncer](../../Observability/Dashboards/README.md) into
 the `Network/Base/Cilium` folder.
@@ -115,7 +115,7 @@ alias. A live DC1 Mimir check found `up` series for all three DC1 and four Home1
 Cilium agent targets, along with `cilium_version`, `cilium_errors_warnings_total`,
 `cilium_bpf_map_pressure`, and process/API metrics. The upstream agent dashboard's
 `k8s_app="cilium"` and `pod` selectors match those stored labels. Before this
-change, the Operator had no ServiceMonitor and Hubble flow metrics were not
+change, the Operator had no PodMonitor and Hubble flow metrics were not
 enabled, leaving those upstream dashboards without their required series.
 
 DC1 enables the Hubble metric groups used by the upstream dashboards: DNS,
@@ -126,7 +126,7 @@ top-queries panel; they add query-name cardinality. IP-address labels are not
 enabled. See the [Cilium metrics guide](https://docs.cilium.io/en/stable/observability/metrics/)
 for exporter configuration and metric label behavior.
 
-FRR-K8s v0.0.23 metrics are enabled through the upstream chart's ServiceMonitor.
+FRR-K8s v0.0.23 metrics are enabled through a repository-managed PodMonitor.
 It scrapes both the controller endpoint and the FRR metrics sidecar over HTTPS;
 the chart generates self-signed metrics certificates unless
 `frr-k8s.tls.metricsTLSSecret` is provided, so its ServiceMonitor is configured
