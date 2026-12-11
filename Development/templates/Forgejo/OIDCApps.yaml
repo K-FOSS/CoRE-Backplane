@@ -68,12 +68,6 @@ spec:
               value: '{{ .redirectUrl }}'
             - name: 'SECRET_NAME'
               value: 'forgejo-oidc-app-{{ .name }}'
-            - name: 'EXISTING_CLIENT_ID'
-              valueFrom:
-                secretKeyRef:
-                  name: 'forgejo-oidc-app-{{ .name }}'
-                  key: 'client_id'
-                  optional: true
             - name: 'NAMESPACE'
               valueFrom:
                 fieldRef:
@@ -97,57 +91,61 @@ spec:
               secret_url="${api}/api/v1/namespaces/${NAMESPACE}/secrets/${SECRET_NAME}"
 
               existing=$(curl -fsS --cacert "${ca}" -H "${auth}" "${secret_url}" 2>/dev/null || true)
-              if printf '%s' "${existing}" | grep -q 'client_id'; then
-                client_id="${EXISTING_CLIENT_ID}"
-                applications=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
-                  "${FORGEJO_URL}/api/v1/user/applications/oauth2?limit=100")
-                app_id=$(printf '%s' "${applications}" | sed 's/},{/}|{/g' | tr '|' '\n' | \
-                  grep -F "\"client_id\":\"${client_id}\"" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
-                test -n "${app_id}"
-
-                current=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
-                  "${FORGEJO_URL}/api/v1/user/applications/oauth2/${app_id}")
-                if printf '%s' "${current}" | grep -Fq "\"${REDIRECT_URL}\""; then
-                  echo 'Forgejo OAuth app redirect URI is current.'
-                  exit 0
-                fi
-
-                response=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
-                  -H 'Content-Type: application/json' -X PATCH \
-                  -d "{\"name\":\"${APP_NAME}\",\"confidential_client\":true,\"redirect_uris\":[\"${REDIRECT_URL}\"]}" \
-                  "${FORGEJO_URL}/api/v1/user/applications/oauth2/${app_id}")
-                client_id=$(printf '%s' "${response}" | sed -n 's/.*"client_id":"\([^"]*\)".*/\1/p')
-                client_secret=$(printf '%s' "${response}" | sed -n 's/.*"client_secret":"\([^"]*\)".*/\1/p')
-                test -n "${client_id}" -a -n "${client_secret}"
-                client_id_b64=$(printf '%s' "${client_id}" | base64 | tr -d '\n')
-                client_secret_b64=$(printf '%s' "${client_secret}" | base64 | tr -d '\n')
-                payload=$(printf '{"data":{"client_id":"%s","client_secret":"%s"}}' \
-                  "${client_id_b64}" "${client_secret_b64}")
-                curl -fsS -o /dev/null --cacert "${ca}" -H "${auth}" \
-                  -H 'Content-Type: application/merge-patch+json' -X PATCH \
-                  -d "${payload}" "${secret_url}"
-                exit 0
-              fi
-
-              response=''
-              until response=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
-                -H 'Content-Type: application/json' \
-                -d "{\"name\":\"${APP_NAME}\",\"confidential_client\":true,\"redirect_uris\":[\"${REDIRECT_URL}\"]}" \
-                "${FORGEJO_URL}/api/v1/user/applications/oauth2"); do
+              applications=''
+              until applications=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
+                "${FORGEJO_URL}/api/v1/user/applications/oauth2?limit=100"); do
                 echo 'Waiting for the site-local Forgejo OAuth API.'
                 sleep 10
               done
 
-              client_id=$(printf '%s' "${response}" | sed -n 's/.*"client_id":"\([^"]*\)".*/\1/p')
-              client_secret=$(printf '%s' "${response}" | sed -n 's/.*"client_secret":"\([^"]*\)".*/\1/p')
-              test -n "${client_id}" -a -n "${client_secret}"
+              # Recover by application name. The old implementation only looked
+              # up an app through client_id from the Secret, so an interrupted
+              # Secret create caused a new app on every retry.
+              app_id=$(printf '%s' "${applications}" | tr -d '\n' | sed 's/},{/}|{/g' | tr '|' '\n' | \
+                grep -F "\"name\":\"${APP_NAME}\"" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)
+              response=''
+              if test -n "${app_id}"; then
+                current=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
+                  "${FORGEJO_URL}/api/v1/user/applications/oauth2/${app_id}")
+                if printf '%s' "${existing}" | grep -q 'client_id' && \
+                  printf '%s' "${current}" | grep -Fq "\"${REDIRECT_URL}\""; then
+                  echo 'Forgejo OAuth app and Secret are current.'
+                  exit 0
+                fi
+
+                # PATCH regenerates the client secret and also applies the
+                # desired redirect URI for an app left behind by a failed run.
+                response=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
+                  -H 'Content-Type: application/json' -X PATCH \
+                  -d "{\"name\":\"${APP_NAME}\",\"confidential_client\":true,\"redirect_uris\":[\"${REDIRECT_URL}\"]}" \
+                  "${FORGEJO_URL}/api/v1/user/applications/oauth2/${app_id}")
+              else
+                response=$(curl -fsS --user "${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}" \
+                  -H 'Content-Type: application/json' \
+                  -d "{\"name\":\"${APP_NAME}\",\"confidential_client\":true,\"redirect_uris\":[\"${REDIRECT_URL}\"]}" \
+                  "${FORGEJO_URL}/api/v1/user/applications/oauth2")
+              fi
+
+              response=$(printf '%s' "${response}" | tr -d '\n')
+              client_id=$(printf '%s' "${response}" | sed -n 's/.*"client_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+              client_secret=$(printf '%s' "${response}" | sed -n 's/.*"client_secret"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+              if test -z "${client_id}" || test -z "${client_secret}"; then
+                echo 'Forgejo OAuth API did not return client credentials.' >&2
+                exit 1
+              fi
 
               client_id_b64=$(printf '%s' "${client_id}" | base64 | tr -d '\n')
               client_secret_b64=$(printf '%s' "${client_secret}" | base64 | tr -d '\n')
               payload=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s","namespace":"%s"},"type":"Opaque","data":{"client_id":"%s","client_secret":"%s"}}' \
                 "${SECRET_NAME}" "${NAMESPACE}" "${client_id_b64}" "${client_secret_b64}")
-              curl -fsS -o /dev/null --cacert "${ca}" -H "${auth}" -H 'Content-Type: application/json' \
-                -X POST -d "${payload}" "${api}/api/v1/namespaces/${NAMESPACE}/secrets"
+              if printf '%s' "${existing}" | grep -q '"name"'; then
+                curl -fsS -o /dev/null --cacert "${ca}" -H "${auth}" \
+                  -H 'Content-Type: application/merge-patch+json' -X PATCH \
+                  -d "${payload}" "${secret_url}"
+              else
+                curl -fsS -o /dev/null --cacert "${ca}" -H "${auth}" -H 'Content-Type: application/json' \
+                  -X POST -d "${payload}" "${api}/api/v1/namespaces/${NAMESPACE}/secrets"
+              fi
 ---
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
