@@ -70,7 +70,7 @@ spec:
                               che:
                                 enabled: false
                                 githubOAuthEnabled: true
-                                callbackUrl: 'https://ide.core-dc1-talos-prod.dc1.yxl.writemy.codes/api/oauth/callback'
+                                callbackUrl: 'https://ide.core-dc1-talos-prod.dc1.yxl.writemy.codes:443/api/oauth/callback'
 
                           - name: core-home1-talos-prod
                             values:
@@ -107,7 +107,7 @@ spec:
                                 # Che Server 7.123.0 has only two GitHub OAuth slots;
                                 # reserve both for the YXL and YVR Forgejo peers.
                                 githubOAuthEnabled: false
-                                callbackUrl: 'https://ide.core-home1-talos-prod.home1.yvr.writemy.codes/api/oauth/callback'
+                                callbackUrl: 'https://ide.core-home1-talos-prod.home1.yvr.writemy.codes:443/api/oauth/callback'
 
                           - name: dc1-k3s-node1
                             values:
@@ -140,7 +140,7 @@ spec:
                               che:
                                 enabled: false
                                 githubOAuthEnabled: true
-                                callbackUrl: 'https://ide.dc1-k3s-node1.dc1.yxl.writemy.codes/api/oauth/callback'
+                                callbackUrl: 'https://ide.dc1-k3s-node1.dc1.yxl.writemy.codes:443/api/oauth/callback'
 
                 - list:
                     elementsYaml: '{{ .clusters | toJson }}'
@@ -319,7 +319,7 @@ spec:
                     {{- if .values.che.enabled }}
                     - name: 'che-{{ .name }}'
                       redirectUrl: '{{ .values.che.callbackUrl }}'
-                      jobRevision: 'redirect-v2'
+                      jobRevision: 'redirect-v3'
                     {{- end }}
                     {{- end }}
                   strategy:
