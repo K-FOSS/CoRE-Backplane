@@ -1,8 +1,20 @@
-# Secret operations deployment
+# CoRE-Backplane Operations/Secrets Stack
 
 This Lovely deployment installs External Secrets Operator and defines the
 CoreVault/Main Vault secret stores plus bootstrap token synchronization. It is
-owned by `Apps/Infra/ExternalSecrets.yaml`.
+owned by [`Apps/Infra/ExternalSecrets.yaml`](../../Apps/Infra/ExternalSecrets.yaml).
+The deployment also enables the dashboard bundled by the upstream
+[External Secrets Helm chart](https://github.com/external-secrets/external-secrets/tree/v1.3.2/deploy/charts/external-secrets)
+and places it in Grafana’s `Infrastructure` folder.
+
+## Ownership, targets and rendering
+
+The ApplicationSet targets every `core.mylogin.space` cluster in the `prod`
+environment and renders this directory through the Lovely Helm plugin into the
+cluster-local `core-prod` namespace. The chart dependency is pinned to
+External Secrets chart `1.3.2`; Renovate annotations manage the chart and the
+controller, webhook and certificate-controller image references. Those images
+are pinned to the multi-architecture digest for `v1.3.2`.
 
 ## Secret tiers
 
@@ -11,6 +23,16 @@ owned by `Apps/Infra/ExternalSecrets.yaml`.
 - **Vault** holds most application and user/service credentials.
 - `ExternalSecret` pulls credentials into Kubernetes.
 - `PushSecret` publishes generated credentials back to an authorized store.
+
+## Metrics and dashboard
+
+The upstream chart creates the External Secrets dashboard ConfigMap in
+`core-prod`, with the `grafana_dashboard: 'true'` label and
+`grafana_folder: 'Infrastructure'` annotation used by the dashboard syncer.
+The controller, webhook and certificate-controller metrics Services and the
+chart’s `ServiceMonitor` are enabled so Alloy can forward ESO metrics to
+Mimir. The dashboard follows the upstream
+[metrics reference and dashboard documentation](https://external-secrets.io/v2.12.0/api/metrics/).
 
 ## Bootstrap
 
