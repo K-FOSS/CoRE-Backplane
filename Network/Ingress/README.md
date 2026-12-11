@@ -8,7 +8,7 @@ controller itself is enabled through Network Base.
 
 - GatewayClass and shared Gateway resources.
 - EnvoyProxy and BackendTrafficPolicy configuration.
-- HTTP routes and HTTPS redirects.
+- HTTP routes and HTTPS redirects for `mylogin.space` and `writemy.codes`, including their wildcard subdomains.
 - Authentik forward-auth/security policy.
 - Specialized Home Assistant and UniFi integration.
 - Backend and certificate reference grants.
@@ -26,6 +26,18 @@ the shared Authentik outpost in `core-prod`.
 
 Disable the field before removing a protected backend so the generated policy
 and Authentik Workspace are reconciled together.
+
+The Home Assistant backend uses this Authentik forward-auth path for its OIDC
+login session and sets a route-level `Content-Security-Policy` allowing the
+application to be embedded by `https://office.mylogin.space`. The iframe
+allowance is scoped to that hostname; it does not disable the authentication
+policy or permit arbitrary framing.
+
+Backend entries may also provide a `filters` list containing any Gateway API
+HTTPRoute filter supported by the installed Envoy Gateway version. The values
+are copied to the route rule as-is, so validate filter compatibility and
+ordering against the [Gateway API HTTPRoute filter
+documentation](https://gateway-api.sigs.k8s.io/api-types/httproute/#filters).
 
 | Label | Meaning |
 | --- | --- |
@@ -45,6 +57,27 @@ route-level policy to raise their sampling fraction to 100%. See the
 [Envoy Gateway proxy tracing documentation](https://gateway.envoyproxy.io/docs/tasks/observability/proxy-trace/)
 and [Grafana Alloy OTLP exporter documentation](https://grafana.com/docs/alloy/latest/reference/components/otelcol/otelcol.exporter.otlp/)
 for the upstream behavior.
+
+The shared Gateway and Envoy TLS origination prefer the hybrid
+`X25519MLKEM768` curve, with `X25519` and `P-256` fallbacks. The shared curve list is configured in
+[`values.yaml`](values.yaml) and is applied to both the downstream
+`ClientTrafficPolicy` and `EnvoyProxy.spec.backendTLS`. This uses Envoy Gateway's
+[`ClientTrafficPolicy` TLS settings](https://gateway.envoyproxy.io/latest/api/extension_types/)
+and [backend TLS settings](https://gateway.envoyproxy.io/v1.10/tasks/security/backend-tls/),
+as well as Envoy's [TLS settings](https://www.envoyproxy.io/docs/envoy/v1.40.2/intro/arch_overview/security/ssl).
+Cipher-suite and signature-algorithm restrictions are intentionally left at
+the Envoy defaults for client compatibility.
+TLS 1.0 and 1.1 are disabled by the TLS 1.2 minimum. Both stateful and
+stateless TLS session resumption are enabled; resumption may fail after load
+balancing to a different Envoy replica because their in-memory caches and
+ticket keys are not shared.
+
+Client HTTP/3 is enabled by the shared [`ClientTrafficPolicy`](templates/EnvoyTraffic.yaml)
+and its QUIC listener tuning is applied by [`EnvoyPatchPolicy`](templates/EnvoyPatch.yaml).
+The YVR/KubeVIP deployment uses smaller flow-control and buffer values for its
+20 Mbit/s WAN path; the VyOS WAN-GW2 shaper remains the authoritative rate cap.
+Envoy Gateway's supported HTTP/3 client setting is documented in the
+[HTTP/3 task guide](https://gateway.envoyproxy.io/docs/tasks/traffic/http3/).
 
 The shared HTTPS listener uses [Gateway API certificate references](https://gateway-api.sigs.k8s.io/guides/user-guides/tls/)
 for every public hostname it terminates. Its certificate list includes the
