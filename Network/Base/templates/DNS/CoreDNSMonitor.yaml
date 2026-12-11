@@ -1,10 +1,10 @@
-{{- if and .Values.kubeDNS.enabled .Values.kubeDNS.monitoring.serviceMonitor.enabled }}
+{{- if and .Values.kubeDNS.enabled .Values.kubeDNS.monitoring.podMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
+kind: PodMonitor
 metadata:
   name: 'coredns'
   namespace: {{ .Release.Namespace }}
-  {{- with .Values.kubeDNS.monitoring.serviceMonitor.labels }}
+  {{- with .Values.kubeDNS.monitoring.podMonitor.labels }}
   labels:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -14,9 +14,9 @@ spec:
   selector:
     matchLabels:
       k8s-app: 'kube-dns'
-  endpoints:
+  podMetricsEndpoints:
     - port: 'metrics'
       path: '/metrics'
-      interval: {{ .Values.kubeDNS.monitoring.serviceMonitor.interval | squote }}
-      scrapeTimeout: {{ .Values.kubeDNS.monitoring.serviceMonitor.scrapeTimeout | squote }}
+      interval: {{ .Values.kubeDNS.monitoring.podMonitor.interval | squote }}
+      scrapeTimeout: {{ .Values.kubeDNS.monitoring.podMonitor.scrapeTimeout | squote }}
 {{- end }}
