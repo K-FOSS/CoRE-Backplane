@@ -1,0 +1,68 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "cores"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "id": 1,
+      "title": "Application controller CPU",
+      "type": "timeseries",
+      "targets": [{"expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{cluster=~\"$cluster\",namespace=\"argocd\",container=\"application-controller\"}[5m]))", "legendFormat": "{{pod}}", "refId": "A"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "cores"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "id": 2,
+      "title": "Application controller CPU throttling",
+      "type": "timeseries",
+      "targets": [{"expr": "sum by (pod) (rate(container_cpu_cfs_throttled_seconds_total{cluster=~\"$cluster\",namespace=\"argocd\",container=\"application-controller\"}[5m]))", "legendFormat": "{{pod}}", "refId": "A"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "id": 3,
+      "title": "Application reconciliations",
+      "type": "timeseries",
+      "targets": [{"expr": "sum by (dest_server) (rate(argocd_app_reconcile_count{cluster=~\"$cluster\"}[5m]))", "legendFormat": "{{dest_server}}", "refId": "A"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "id": 4,
+      "title": "Cluster cache age",
+      "type": "timeseries",
+      "targets": [{"expr": "argocd_cluster_cache_age_seconds{cluster=~\"$cluster\"}", "legendFormat": "{{server}}", "refId": "A"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "id": 5,
+      "title": "Kubernetes API requests",
+      "type": "timeseries",
+      "targets": [{"expr": "sum by (verb, server) (rate(argocd_kubectl_request_total{cluster=~\"$cluster\"}[5m]))", "legendFormat": "{{server}} / {{verb}}", "refId": "A"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "id": 6,
+      "title": "Argo CD metrics scrape health",
+      "type": "timeseries",
+      "targets": [{"expr": "up{cluster=~\"$cluster\",namespace=\"argocd\"}", "legendFormat": "{{job}} / {{instance}}", "refId": "A"}]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["argocd", "operations", "reconciliation"],
+  "templating": {"list": [{"name": "DS_PROMETHEUS", "type": "datasource", "query": "prometheus", "label": "Prometheus", "current": {"text": "Prometheus", "value": ""}}, {"name": "cluster", "type": "query", "label": "Cluster", "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"}, "definition": "label_values(up, cluster)", "query": {"query": "label_values(up, cluster)", "refId": "StandardVariableQuery"}, "includeAll": true, "multi": true, "allValue": ".*", "refresh": 1, "sort": 1, "current": {"text": "All", "value": ["$__all"]}}]},
+  "time": {"from": "now-6h", "to": "now"},
+  "title": "Argo CD Operations",
+  "timezone": "browser",
+  "version": 1
+}
