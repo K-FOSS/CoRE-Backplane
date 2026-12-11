@@ -55,6 +55,15 @@ spec:
               value: |-
                 cpuDra:
                   enabled: {{ default false .values.cpuDra }}
+                defaultPodOptions:
+                  dnsPolicy: 'None'
+                  dnsConfig:
+                    nameservers:
+                      - '{{ if eq .values.datacenter "dc1" }}10.44.0.10{{ else }}10.44.4.10{{ end }}'
+                      - '10.1.1.53'
+                    options:
+                      - name: 'ndots'
+                        value: '0'
                 service:
                   main:
                     annotations:
