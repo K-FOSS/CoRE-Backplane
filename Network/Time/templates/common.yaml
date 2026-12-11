@@ -34,6 +34,22 @@ global:
   nameOverride: {{ .Values.global.nameOverride | quote }}
   fullnameOverride: {{ .Values.global.nameOverride | quote }}
 
+podMonitor:
+  chrony:
+    enabled: true
+    forceRename: '{{ .Values.global.nameOverride }}'
+    controller:
+      identifier: 'chrony'
+    annotations:
+      argocd.argoproj.io/sync-wave: '6'
+    labels:
+      app.kubernetes.io/component: 'monitoring'
+    podMetricsEndpoints:
+      - port: 'metrics'
+        path: '/metrics'
+        interval: '30s'
+        scrapeTimeout: '10s'
+
 controllers:
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled .Values.keyAuthority.enabled }}
   key-authority:
@@ -492,21 +508,6 @@ service:
         port: 4460
         protocol: 'TCP'
 {{- end }}
-  metrics:
-    forceRename: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-metrics'
-    controller: 'chrony'
-    type: 'ClusterIP'
-    primary: false
-    annotations:
-      argocd.argoproj.io/sync-wave: '6'
-    labels:
-      app.kubernetes.io/component: 'ntp-metrics'
-    ports:
-      metrics:
-        primary: true
-        port: 9123
-        protocol: 'TCP'
-        targetPort: 'metrics'
   chrony-command:
     forceRename: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-chrony-command'
     controller: 'chrony'

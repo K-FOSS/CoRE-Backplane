@@ -89,7 +89,7 @@ The command Service's session affinity normally keeps Dashboard requests on one 
 
 ## Monitoring, recovery, and uninstall
 
-Chrony-exporter remains beside every serving replica and is scraped through the internal ServiceMonitor. Alert on authority readiness, canonical key age, sync/rekey failures, key-generation mismatch, NTS-KE failures, NAKs, unsynchronized replicas, invalid leap status, and public local-endpoint loss.
+Chrony-exporter remains beside every serving replica and is scraped directly from the exporter containers through the namespace-scoped PodMonitor. Alert on authority readiness, canonical key age, sync/rekey failures, key-generation mismatch, NTS-KE failures, NAKs, unsynchronized replicas, invalid leap status, and public local-endpoint loss.
 
 Back up the canonical key PVC as sensitive material and separately back up the certificate Secret through the repository's secret-management system. The [Chrony 4.8 NTS directives](https://chrony-project.org/doc/4.8/chrony.conf.html#ntsservercert) define the cookie-key rotation and reload behavior. If the canonical store is lost, provision a fresh authority/keyset and re-key clients; do not restore it into Git, a ConfigMap, logs, or values. Chrony time service remains correct while clients repeat NTS-KE.
 
