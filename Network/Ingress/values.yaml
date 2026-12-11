@@ -1,6 +1,12 @@
 backends:
   - name: homeassistant
     forwardAuth: true
+    filters:
+      - type: 'ResponseHeaderModifier'
+        responseHeaderModifier:
+          set:
+            - name: 'Content-Security-Policy'
+              value: 'frame-ancestors ''self'' https://office.mylogin.space'
     appProtocols:
       - gateway.envoyproxy.io/ws
     hostnames:
