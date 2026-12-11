@@ -50,6 +50,24 @@ podMonitor:
         interval: '30s'
         scrapeTimeout: '10s'
 
+configMaps:
+  chronyc-wrapper:
+    enabled: true
+    forceRename: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-chronyc-wrapper'
+    data:
+      chronyc: |
+        #!/bin/sh
+        exec /usr/bin/chronyc -h '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-chrony-command' "$@"
+
+configMaps:
+  chronyc-wrapper:
+    enabled: true
+    forceRename: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-chronyc-wrapper'
+    data:
+      chronyc: |
+        #!/bin/sh
+        exec /usr/bin/chronyc -h '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-chrony-command' "$@"
+
 controllers:
 {{- if and .Values.nts.enabled .Values.ntsScaling.enabled .Values.keyAuthority.enabled }}
   key-authority:
@@ -450,6 +468,8 @@ controllers:
             value: '/tmp'
           - name: 'TMPDIR'
             value: '/tmp'
+          - name: 'PATH'
+            value: '/opt/chronyc-wrapper:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
         ports:
           - name: 'dashboard'
             containerPort: 55234
@@ -566,6 +586,17 @@ route:
             port: 'http'
 
 persistence:
+  chronyc-wrapper:
+    enabled: true
+    type: 'configMap'
+    name: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-chronyc-wrapper'
+    defaultMode: 0755
+    advancedMounts:
+      ntp-dashboard:
+        main:
+          - path: '/opt/chronyc-wrapper/chronyc'
+            readOnly: true
+            subPath: 'chronyc'
   chrony-config:
     type: 'emptyDir'
     medium: 'Memory'
