@@ -53,6 +53,22 @@ dnsdist:
     minTtl: 0
     temporaryFailureTtl: 60
     staleTtl: 60
+  ecs:
+    # Send this site address as the ECS scope-zero value for geo-aware upstreams.
+    scopeZeroAddress: ''
+    ipv4Bits: 32
+    ipv6Bits: 128
+    ipv4CacheBits: 32
+    ipv6CacheBits: 128
+    addFor:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '100.64.0.0/10'
+      - 'fc00::/7'
+  ednsSubnetAllowList:
+    - '0.0.0.0/0'
+    - '::/0'
   authoritative:
     backend: ''
     healthCheckName: 'mylogin.social.'
@@ -128,6 +144,7 @@ dnsdist:
     port: 53
     allowFrom:
       - '0.0.0.0/0'
+      - '::/0'
       - '10.0.0.0/8'
       - '172.16.0.0/12'
       - '192.168.0.0/16'

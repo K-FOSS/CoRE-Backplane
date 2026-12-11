@@ -52,11 +52,8 @@ spec:
                       serviceType: 'LoadBalancer'
                     dnsdistRecursiveNetworks:
                       - '0.0.0.0/0'
-                      - '10.0.0.0/8'
-                      - '172.16.0.0/12'
-                      - '192.168.0.0/16'
-                      - '100.64.0.0/10'
-                      - 'fc00::/7'
+                      - '::/0'
+                    dnsdistEcsScopeZeroAddress: '10.0.0.40'
                     globalDNSServiceGroup: 'core-anycast'
                     dnsdistCnameFilter:
                       enabled: true
@@ -109,11 +106,8 @@ spec:
                       serviceType: 'LoadBalancer'
                     dnsdistRecursiveNetworks:
                       - '0.0.0.0/0'
-                      - '10.0.0.0/8'
-                      - '172.16.0.0/12'
-                      - '192.168.0.0/16'
-                      - '100.64.0.0/10'
-                      - 'fc00::/7'
+                      - '::/0'
+                    dnsdistEcsScopeZeroAddress: '66.165.222.100'
                     globalDNSServiceGroup: 'anycast'
                     dnsdistCnameFilter:
                       enabled: false
@@ -277,6 +271,8 @@ spec:
                       {{ range .values.dnsdistRecursiveNetworks }}
                       - '{{ . }}'
                       {{ end }}
+                  ecs:
+                    scopeZeroAddress: '{{ .values.dnsdistEcsScopeZeroAddress }}'
                   globalService:
                     enabled: true
                     name: 'core-dns'

@@ -57,6 +57,7 @@ data:
       tcp_threads: {{ .Values.dnsdist.recursor.tcpThreads }}
       socket_dir: {{ .Values.dnsdist.recursor.socketDirectory | quote }}
       socket_mode: {{ .Values.dnsdist.recursor.socketMode | quote }}
+      system_resolver_ttl: {{ .Values.dnsdist.recursor.systemResolverTtl }}
       {{- if .Values.dnsdist.cnameFilter.enabled }}
       lua_dns_script: '/etc/powerdns/cname-filter.lua'
       {{- end }}
@@ -79,7 +80,14 @@ data:
         {{- toYaml . | nindent 8 }}
       {{- end }}
 
-    system_resolver_ttl: {{ .Values.dnsdist.recursor.systemResolverTtl }}
+    ecs:
+      add_for:
+        {{- toYaml .Values.dnsdist.ecs.addFor | nindent 8 }}
+      ipv4_bits: {{ .Values.dnsdist.ecs.ipv4Bits }}
+      ipv6_bits: {{ .Values.dnsdist.ecs.ipv6Bits }}
+      ipv4_cache_bits: {{ .Values.dnsdist.ecs.ipv4CacheBits }}
+      ipv6_cache_bits: {{ .Values.dnsdist.ecs.ipv6CacheBits }}
+      scope_zero_address: {{ .Values.dnsdist.ecs.scopeZeroAddress | quote }}
 
     webservice:
       webserver: {{ .Values.dnsdist.metrics.enabled }}
@@ -93,9 +101,12 @@ data:
         - 'fc00::/7'
 
     outgoing:
+      edns_subnet_allow_list:
+        {{- toYaml .Values.dnsdist.ednsSubnetAllowList | nindent 8 }}
       tcp_fast_open_connect: {{ .Values.dnsdist.recursor.outgoingTcpFastOpenConnect }}
       {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
-      edns_subnet_allow_list: []
+      # The configured site ECS address is still used for geo-aware upstreams;
+      # recursive CNAME filtering replaces client-provided ECS below.
       {{- end }}
       dont_query:
         {{- toYaml .Values.dnsdist.recursor.dontQuery | nindent 8 }}
