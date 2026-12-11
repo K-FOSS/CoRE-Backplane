@@ -104,14 +104,26 @@ The production ApplicationSet enables metrics and ServiceMonitors for the
 application controller, repo-server, ApplicationSet controller, notifications
 controller, and API server at a 30-second interval. Alloy's clustered
 ServiceMonitor pipeline forwards these metrics to Mimir. The Grafana dashboard
-ConfigMap imports two dashboards into the cluster's `Ops/ArgoCD` folder: the
-Argo CD project's [v3.6.3 example dashboard](https://github.com/argoproj/argo-cd/blob/v3.6.3/examples/dashboard.json),
-matching the deployed Argo CD chart's application version, and the pinned
-[Argo CD / Application / Overview dashboard](https://grafana.com/grafana/dashboards/19974-argocd-application-overview/)
-(Grafana revision 1). The syncer nests this path under the cluster folder, for
-example `core-home1-talos-prod/Ops/ArgoCD`. Argo CD's [metrics
+ConfigMap retains the Argo CD project's [v3.6.3 example dashboard](https://github.com/argoproj/argo-cd/blob/v3.6.3/examples/dashboard.json)
+and the pinned [Argo CD / Application / Overview dashboard](https://grafana.com/grafana/dashboards/19974-argocd-application-overview/)
+(Grafana revision 1), alongside the repository-owned `Argo CD Operations`
+dashboard. The operations dashboard covers controller CPU, throttling,
+reconciliation rate, cluster-cache age, Kubernetes API requests, and scrape
+health without requiring the dashboard syncer to reach Grafana or GitHub at
+runtime. The syncer nests this path under the cluster folder, for example
+`core-home1-talos-prod/Ops/ArgoCD`. Argo CD's [metrics
 documentation](https://argo-cd.readthedocs.io/en/v3.6.3/operator-manual/metrics/)
 describes the component endpoints and available metric families.
+
+The production overlay reserves `2` CPU and permits `4` CPU for each
+application-controller replica. One controller replica was observed at the
+previous `2` CPU ceiling while its peer remained mostly idle. The hot path is
+associated with repeated cluster-cache misses and Kubernetes API discovery
+activity, so the higher ceiling is headroom while that cache/discovery issue is
+addressed; it is not a substitute for investigating the churn. The repo-server
+container remains at `250m` requested and `2` CPU limited in the production
+overlay, while the Lovely manifest-generation sidecar remains at `2` CPU
+requested and `4` CPU limited.
 
 Dex and OpenShift integration are disabled. Argo CD's local admin account is
 currently enabled, while Authentik is the configured OIDC provider.
@@ -207,6 +219,10 @@ changes the generated provider or RBAC policy.
   controller, repository server, API server, ApplicationSet, and notifications
   metrics; their `ServiceMonitor` resources carry
   `resolvemy.host/metrics=mimir` for Grafana Alloy discovery.
+- Central Alloy discovers both `ServiceMonitor` and `PodMonitor` resources;
+  both paths are enabled and use a 30-second scrape interval. The 30-second
+  PodMonitor default is important for dashboards that depend on pod-level
+  container CPU and throttling series.
 - `argo-cd.externalRedis` is injected by the ApplicationSet and refers to the
   externally synchronized password Secret.
 
