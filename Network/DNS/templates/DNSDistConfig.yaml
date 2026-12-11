@@ -79,6 +79,8 @@ data:
         {{- toYaml . | nindent 8 }}
       {{- end }}
 
+    system_resolver_ttl: {{ .Values.dnsdist.recursor.systemResolverTtl }}
+
     webservice:
       webserver: {{ .Values.dnsdist.metrics.enabled }}
       address: '0.0.0.0'
@@ -97,6 +99,14 @@ data:
       {{- end }}
       dont_query:
         {{- toYaml .Values.dnsdist.recursor.dontQuery | nindent 8 }}
+
+    forward_zones:
+      {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
+      {{- range .Values.dnsdist.recursor.privateReverseZones }}
+      - zone: {{ . | quote }}
+        forwarders:
+          - {{ $tenantNameserver | quote }}
+      {{- end }}
 
   {{- if .Values.dnsdist.cnameFilter.enabled }}
   cname-filter.lua: |
@@ -821,6 +831,25 @@ data:
 
       {{- if .Values.dnsdist.authoritative.fallback.enabled }}
       setPoolServerPolicy(roundrobin, 'authoritative-fallback')
+      {{- end }}
+
+      {{- if .Values.dnsdist.packetCache.enabled }}
+      -- Cache authoritative responses, including CNAME records, at dnsdist.
+      -- Recursor caching remains responsible for recursive answers.
+
+      local authoritativePacketCache = newPacketCache(
+        {{ .Values.dnsdist.packetCache.maxEntries }},
+        {
+          maxTTL={{ .Values.dnsdist.packetCache.maxTtl }},
+          minTTL={{ .Values.dnsdist.packetCache.minTtl }},
+          temporaryFailureTTL={{ .Values.dnsdist.packetCache.temporaryFailureTtl }},
+          staleTTL={{ .Values.dnsdist.packetCache.staleTtl }}
+        }
+      )
+      getPool('authoritative'):setCache(authoritativePacketCache)
+      {{- if .Values.dnsdist.authoritative.fallback.enabled }}
+      getPool('authoritative-fallback'):setCache(authoritativePacketCache)
+      {{- end }}
       {{- end }}
     end
 

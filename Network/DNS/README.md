@@ -132,13 +132,18 @@ and the [Grafana dnsdist dashboard](https://grafana.com/grafana/dashboards/20422
 The dashboard ConfigMap is owned by this stack and imported by the shared
 [Grafana dashboard syncer](../../Observability/Dashboards/README.md).
 
+dnsdist also enables a packet cache for authoritative and authoritative-fallback
+responses. CNAME responses from the tenant nameserver are cached with their
+returned TTL, so clients that follow the CNAME do not repeatedly query the
+authoritative backend.
+
 The Recursor permits outgoing DNS queries to RFC 1918 and IPv6 ULA addresses so
 delegations for domains with private authoritative nameservers can resolve. Its
 `outgoing.dont_query` list continues to block loopback, link-local, and
 documentation/reserved address ranges. This exception applies to recursive
 lookups generally, because the Recursor cannot identify which private
 nameservers belong to locally owned domains before following a delegation.
-Incoming recursion is limited to private IPv4 and IPv6 ULA source networks
+Incoming recursion is limited to RFC 1918, CGNAT, and IPv6 ULA source networks
 through dnsdist and the Recursor ACL. See PowerDNS's [`dont-query`
 setting](https://doc.powerdns.com/recursor/settings.html#dont-query) for the
 destination filtering behavior.
