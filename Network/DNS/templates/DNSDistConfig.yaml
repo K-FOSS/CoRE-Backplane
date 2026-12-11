@@ -61,6 +61,13 @@ data:
       {{- if .Values.dnsdist.cnameFilter.enabled }}
       lua_dns_script: '/etc/powerdns/cname-filter.lua'
       {{- end }}
+      forward_zones:
+        {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
+        {{- range .Values.dnsdist.recursor.privateReverseZones }}
+        - zone: {{ . | quote }}
+          forwarders:
+            - {{ $tenantNameserver | quote }}
+        {{- end }}
 
     recordcache:
       max_entries: {{ .Values.dnsdist.recursor.recordCache.maxEntries }}
@@ -110,14 +117,6 @@ data:
       {{- end }}
       dont_query:
         {{- toYaml .Values.dnsdist.recursor.dontQuery | nindent 8 }}
-
-    forward_zones:
-      {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
-      {{- range .Values.dnsdist.recursor.privateReverseZones }}
-      - zone: {{ . | quote }}
-        forwarders:
-          - {{ $tenantNameserver | quote }}
-      {{- end }}
 
   {{- if .Values.dnsdist.cnameFilter.enabled }}
   cname-filter.lua: |
