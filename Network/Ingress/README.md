@@ -1,8 +1,9 @@
-# Network Ingress chart
+# CoRE-Backplane Network/Ingress Stack
 
 This chart defines CoRE's shared ingress layer using Envoy Gateway and Gateway
-API resources. It is owned by `Apps/Network/Ingress.yaml`; the Envoy Gateway
-controller itself is enabled through Network Base.
+API resources. It is owned by the [Ingress ApplicationSet](../../Apps/Network/Ingress.yaml)
+and sits within the [Network stack](../README.md). The Envoy Gateway
+controller itself is enabled through [Network Base](../Base/README.md).
 
 ## Components
 
