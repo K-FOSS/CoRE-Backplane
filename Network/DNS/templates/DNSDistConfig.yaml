@@ -729,7 +729,7 @@ data:
 
         {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks .Values.dnsdist.cnameFilter.sourceNetworks }}
         -- Replace client-supplied ECS with the actual client address.
-        -- Recursor's outgoing ECS allow list is empty.
+        -- Recursor limits outgoing ECS to configured upstream resolvers.
 
         newRuleAction(
           NetmaskGroupRule({
@@ -751,7 +751,7 @@ data:
         {{- end }}
 
         {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks }}
-          {{- if and .Values.dnsdist.authoritative.fallback.enabled .Values.dnsdist.authoritative.fallback.recursiveZones }}
+          {{- if and .Values.dnsdist.authoritative.fallback.enabled .Values.dnsdist.authoritative.fallback.recursiveZones .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
         -- Preserve queries in split public/local zones for a Cloudflare retry
         -- if the local Recursor returns no answer.
 
@@ -763,7 +763,7 @@ data:
               {{- end }}
             }),
             NetmaskGroupRule({
-              {{- range .Values.dnsdist.recursive.allowedNetworks }}
+              {{- range .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
               {{ . | quote }},
               {{- end }}
             })
@@ -908,12 +908,19 @@ data:
           name='authoritative-incomplete-fallback'
         }
       )
-        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.authoritative.fallback.recursiveZones }}
+        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.authoritative.fallback.recursiveZones .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
       addResponseAction(
-        QNameSuffixRule({
-          {{- range .Values.dnsdist.authoritative.fallback.recursiveZones }}
-          {{ . | quote }},
-          {{- end }}
+        AndRule({
+          QNameSuffixRule({
+            {{- range .Values.dnsdist.authoritative.fallback.recursiveZones }}
+            {{ . | quote }},
+            {{- end }}
+          }),
+          NetmaskGroupRule({
+            {{- range .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
+            {{ . | quote }},
+            {{- end }}
+          })
         }),
         LuaResponseAction(restartIncompleteResponse),
         {
