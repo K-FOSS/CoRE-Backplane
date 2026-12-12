@@ -88,6 +88,12 @@ spec:
       tls:
         mode: Terminate
         certificateRefs:
+          {{- if .Values.gateway.publicIP }}
+          - group: ''
+            kind: Secret
+            name: 'main-gw-public-ip-tls'
+            namespace: 'core-prod'
+          {{- end }}
           - group: ''
             kind: Secret
             name: myloginspace-default-certificates

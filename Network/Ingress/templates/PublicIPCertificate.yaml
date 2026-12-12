@@ -1,0 +1,17 @@
+{{- if .Values.gateway.publicIP }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: 'main-gw-public-ip'
+spec:
+  secretName: 'main-gw-public-ip-tls'
+  issuerRef:
+    kind: ClusterIssuer
+    name: 'letsencrypt-ip-shortlived'
+  ipAddresses:
+    - {{ .Values.gateway.publicIP | squote }}
+  duration: '160h'
+  renewBefore: '72h'
+  privateKey:
+    rotationPolicy: 'Always'
+{{- end }}
