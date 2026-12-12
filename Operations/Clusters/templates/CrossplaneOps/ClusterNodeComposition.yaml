@@ -1296,13 +1296,13 @@ spec:
                       }, local.legacy-kubelet-node-registration))
                     ])
 
-                    kube-platform-conf = join("\n---\n", [
-                      yamlencode({
-                        apiVersion = "v1alpha1"
-                        kind       = "KubePrismConfig"
-                        enabled    = true
-                        port       = 7445
-                      }),
+                    kube-prism-conf = yamlencode({
+                      apiVersion = "v1alpha1"
+                      kind       = "KubePrismConfig"
+                      port       = 7445
+                    })
+
+                    kernel-module-conf = join("\n---\n", [
                       yamlencode({
                         apiVersion = "v1alpha1"
                         kind       = "KernelModuleConfig"
@@ -1888,7 +1888,8 @@ spec:
                       }),
                       local.use_v1_14_kubelet_documents ? local.legacy-kubelet-cleanup : "",
                       local.use_v1_14_kubelet_documents ? local.kubelet-conf : "",
-                      local.use_v1_14_kubelet_documents ? local.kube-platform-conf : "",
+                      local.use_v1_14_kubelet_documents ? local.kube-prism-conf : "",
+                      local.use_v1_14_kubelet_documents ? local.kernel-module-conf : "",
                       local.use_v1_14_kernel_param_documents ? local.legacy-kernel-param-cleanup : "",
                       local.use_v1_14_kernel_param_documents ? local.sysctl-conf : "",
                       local.use_v1_14_kernel_param_documents ? local.sysfs-conf : "",
