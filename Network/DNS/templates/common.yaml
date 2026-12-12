@@ -10,16 +10,16 @@ configMaps:
     data:
 {{ toYaml $dnsdistConfigData.data | nindent 6 }}
 
-serviceMonitor:
+podMonitor:
   dnsdist:
     enabled: {{ and .Values.dnsdist.enabled .Values.dnsdist.metrics.enabled }}
     forceRename: 'dnsdist'
     labels:
       app.kubernetes.io/name: 'dnsdist'
       app.kubernetes.io/component: 'monitoring'
-    service:
-      identifier: 'metrics'
-    endpoints:
+    controller:
+      identifier: 'main'
+    podMetricsEndpoints:
       - port: 'metrics'
         path: '/metrics'
         interval: {{ .Values.dnsdist.metrics.interval | quote }}
@@ -30,9 +30,9 @@ serviceMonitor:
     labels:
       app.kubernetes.io/name: 'recursor'
       app.kubernetes.io/component: 'monitoring'
-    service:
+    controller:
       identifier: 'recursor'
-    endpoints:
+    podMetricsEndpoints:
       - port: 'metrics'
         path: '/metrics'
         interval: {{ .Values.dnsdist.metrics.interval | quote }}
@@ -295,20 +295,6 @@ service:
         targetPort: 'dns-tcp'
         protocol: 'TCP'
   {{- end }}
-  metrics:
-    controller: main
-    forceRename: 'dnsdist-metrics'
-    type: ClusterIP
-    labels:
-      app.kubernetes.io/name: 'dnsdist'
-      app.kubernetes.io/component: 'metrics'
-    ports:
-      metrics:
-        enabled: {{ .Values.dnsdist.metrics.enabled }}
-        primary: true
-        port: {{ .Values.dnsdist.metrics.servicePort }}
-        targetPort: 'metrics'
-        protocol: 'TCP'
   recursor:
     controller: recursor
     forceRename: 'recursor-discovery'
@@ -332,14 +318,6 @@ service:
         port: {{ .Values.dnsdist.recursor.port }}
         targetPort: 'recursor-tcp'
         protocol: 'TCP'
-      {{- if .Values.dnsdist.metrics.enabled }}
-      metrics:
-        enabled: true
-        primary: true
-        port: {{ .Values.dnsdist.metrics.recursorPort }}
-        targetPort: 'metrics'
-        protocol: 'TCP'
-      {{- end }}
 
 networkpolicies:
   recursor:
