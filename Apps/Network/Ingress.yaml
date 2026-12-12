@@ -46,6 +46,10 @@ spec:
                           enabled: true
 
                           key: main-gw.resolvemy.host
+                      syncmydate:
+                        ipv4: '66.165.222.123'
+                        serviceGroup: 'anycast'
+                        sharedIP: 'syncmy.date'
                       
                 - name: core-home1-talos-prod
                   values:
@@ -143,6 +147,12 @@ spec:
                 gateway:
                   {{ if hasKey .values.gateway.address "ipv4" }}
                   publicIP: '{{ .values.gateway.address.ipv4 }}'
+                  {{ end }}
+                  {{ with (index .values.gateway "syncmydate") }}
+                  syncmydate:
+                    ipv4: '{{ .ipv4 }}'
+                    serviceGroup: '{{ .serviceGroup }}'
+                    sharedIP: '{{ .sharedIP }}'
                   {{ end }}
                   service:
                     annotations:

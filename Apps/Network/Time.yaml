@@ -19,6 +19,7 @@ spec:
                       address:
                         ipv4: '66.165.222.123'
                         serviceGroup: 'anycast'
+                        sharedIP: 'syncmy.date'
           - clusters:
               selector:
                 matchLabels:
@@ -71,8 +72,9 @@ spec:
                       # TODO(external-dns-015): Remove the legacy annotation after upgrading ExternalDNS.
                       external-dns.alpha.kubernetes.io/hostname: 'syncmy.date'
                       purelb.io/addresses: '{{ .values.ntp.address.ipv4 }}'
-                      purelb.io/allow-local: 'true'
+                      purelb.io/allow-shared-ip: '{{ .values.ntp.address.sharedIP }}'
                       purelb.io/service-group: '{{ .values.ntp.address.serviceGroup }}'
+                    externalTrafficPolicy: 'Cluster'
       destination:
         server: '{{ .server }}'
         namespace: 'core-{{ .values.environment }}'

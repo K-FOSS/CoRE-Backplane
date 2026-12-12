@@ -1,0 +1,40 @@
+{{- with .Values.gateway.syncmydate }}
+{{- if .ipv4 }}
+{{- if or (not .serviceGroup) (not .sharedIP) }}
+{{- fail "gateway.syncmydate.serviceGroup and sharedIP are required when ipv4 is set" }}
+{{- end }}
+# Envoy Gateway owns the proxy Deployment in kube-system. The common library
+# cannot select a controller-owned workload from this chart's namespace.
+apiVersion: v1
+kind: Service
+metadata:
+  name: 'main-gw-syncmydate'
+  namespace: 'kube-system'
+  annotations:
+    purelb.io/addresses: {{ .ipv4 | squote }}
+    purelb.io/allow-shared-ip: {{ .sharedIP | squote }}
+    purelb.io/service-group: {{ .serviceGroup | squote }}
+spec:
+  type: 'LoadBalancer'
+  externalTrafficPolicy: 'Cluster'
+  selector:
+    app.kubernetes.io/component: 'proxy'
+    app.kubernetes.io/managed-by: 'envoy-gateway'
+    app.kubernetes.io/name: 'envoy'
+    gateway.envoyproxy.io/owning-gateway-name: 'main-gw'
+    gateway.envoyproxy.io/owning-gateway-namespace: 'core-prod'
+  ports:
+    - name: 'http'
+      port: 80
+      protocol: 'TCP'
+      targetPort: 10080
+    - name: 'https'
+      port: 443
+      protocol: 'TCP'
+      targetPort: 10443
+    - name: 'https-h3'
+      port: 443
+      protocol: 'UDP'
+      targetPort: 10443
+{{- end }}
+{{- end }}

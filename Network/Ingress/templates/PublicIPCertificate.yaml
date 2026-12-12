@@ -10,8 +10,16 @@ spec:
     name: 'letsencrypt-ip-shortlived'
   ipAddresses:
     - {{ .Values.gateway.publicIP | squote }}
+    {{- with .Values.gateway.syncmydate.ipv4 }}
+    - {{ . | squote }}
+  dnsNames:
+    - 'syncmy.date'
+    {{- end }}
   duration: '160h'
   renewBefore: '72h'
+  usages:
+    - 'digital signature'
+    - 'server auth'
   privateKey:
     rotationPolicy: 'Always'
 {{- end }}
