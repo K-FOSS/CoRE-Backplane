@@ -1,3 +1,6 @@
+{{- if and .Values.gateway.syncmydate.ipv4 (not .Values.gateway.publicIP) }}
+{{- fail "gateway.publicIP is required when gateway.syncmydate.ipv4 is set" }}
+{{- end }}
 {{- if .Values.gateway.publicIP }}
 apiVersion: cert-manager.io/v1
 kind: Certificate
