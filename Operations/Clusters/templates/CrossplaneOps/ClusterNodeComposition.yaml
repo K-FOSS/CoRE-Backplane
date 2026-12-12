@@ -1805,7 +1805,8 @@ spec:
                           }
                           {{- end }}
                         }, {{ if eq $.observed.composite.resource.spec.type "controlplane" }}
-                          local.use_kube_apiserver_document ? {} : {
+                          {
+                            for key, value in {
                             apiServer = {
                               extraArgs = {
                                 feature-gates = "UserNamespacesSupport=true"
@@ -1816,12 +1817,16 @@ spec:
 
                               image = "registry.k8s.io/kube-apiserver:{{ $clusterK8sVersion }}"
                             }
+                            } : key => value if !local.use_kube_apiserver_document
                           }
                         {{ else }}{}{{ end }})
-                        machine = merge(local.use_v1_14_kernel_param_documents ? {} : {
-                          sysctls = local.sysctl-params
-                          sysfs   = local.sysfs-params
-                        }, local.use_v1_14_kubelet_documents ? {} : {
+                        machine = merge({
+                          for key, value in {
+                            sysctls = local.sysctl-params
+                            sysfs   = local.sysfs-params
+                          } : key => value if !local.use_v1_14_kernel_param_documents
+                        }, {
+                          for key, value in {
                           baseRuntimeSpecOverrides = {
                             process = {
                               rlimits = [
@@ -1858,6 +1863,7 @@ spec:
 
                             extraConfig = {{ $kubeletConfig | toJson }}
                           }
+                          } : key => value if !local.use_v1_14_kubelet_documents
                         }, {
                           network = {
                             hostname = "{{ $.observed.composite.resource.spec.claimRef.name }}"
