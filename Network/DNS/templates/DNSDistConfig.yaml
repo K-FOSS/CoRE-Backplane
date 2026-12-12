@@ -68,6 +68,11 @@ data:
           forwarders:
             - {{ $tenantNameserver | quote }}
         {{- end }}
+        {{- range .Values.dnsdist.recursor.forwardZones }}
+        - zone: {{ . | quote }}
+          forwarders:
+            - {{ $tenantNameserver | quote }}
+        {{- end }}
 
     recordcache:
       max_entries: {{ .Values.dnsdist.recursor.recordCache.maxEntries }}

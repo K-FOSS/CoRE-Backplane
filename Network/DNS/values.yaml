@@ -1,7 +1,7 @@
 # dnsdist is the public DNS front door for the site. PowerDNS remains the
 # authoritative database-backed server, while K8GB CoreDNS serves only the
-# delegated zones configured below. Recursive forwarding is restricted to the
-# explicitly listed site networks; the public listener is not an open resolver.
+# delegated zones configured below. The public listener intentionally permits
+# recursion; keep the upstream capacity and abuse controls under review.
 global:
   nameOverride: 'dnsdist'
   fullnameOverride: 'dnsdist'
@@ -79,26 +79,19 @@ dnsdist:
       servers:
         - '1.1.1.1:53'
         - '1.0.0.1:53'
-    zones:
-      - 'mylogin.social.'
-      - 'resolvemy.host.'
+    zones: []
     dnssec:
-      disableValidationZones:
-        - 'mylogin.social.'
-        - 'resolvemy.host.'
+      disableValidationZones: []
   tenants:
     core.mylogin.space:
       authoritative:
         healthCheckName: 'mylogin.social.'
         zones:
           - 'syncmy.date.'
-          - 'mylogin.social.'
-          - 'resolvemy.host.'
           - '222.165.66.in-addr.arpa.'
         dnssec:
           disableValidationZones:
-            - 'mylogin.social.'
-            - 'resolvemy.host.'
+            - 'syncmy.date.'
       k8gb:
         healthCheckName: 'gslb.mylogin.space'
         zones:
@@ -182,6 +175,10 @@ dnsdist:
     socketDirectory: '/var/run/pdns-recursor'
     socketMode: '0600'
     dnssecValidation: 'validate'
+    # The local NS serves this unsigned zone; allow Recursor to follow its
+    # CNAME delegations without treating the forwarded answer as Bogus.
+    dnssecNegativeTrustAnchors:
+      - 'mylogin.social.'
     sysctls:
       net.ipv4.tcp_rmem: '4096 262144 67108864'
       net.ipv4.tcp_wmem: '4096 262144 67108864'
@@ -265,6 +262,11 @@ dnsdist:
       - '127.100.in-addr.arpa.'
       - 'c.f.ip6.arpa.'
       - 'd.f.ip6.arpa.'
+    # The local NS supplies CNAMEs in resolvemy.host.; Recursor then follows
+    # their targets through normal upstream recursion.
+    forwardZones:
+      - 'resolvemy.host.'
+      - 'mylogin.social.'
     resources:
       requests:
         cpu: '100m'
