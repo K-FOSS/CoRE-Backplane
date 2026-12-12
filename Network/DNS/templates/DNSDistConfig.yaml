@@ -79,6 +79,10 @@ data:
           forwarders:
             - {{ $k8gbNameserver | quote }}
         {{- end }}
+      {{- with .Values.dnsdist.recursor.publicForwardZones }}
+      forward_zones_recurse:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 
     recordcache:
       max_entries: {{ .Values.dnsdist.recursor.recordCache.maxEntries }}
@@ -494,19 +498,22 @@ data:
     {{- end }}
 
     {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-    local function markAuthoritativeQueriesRestartable(dq)
+    local function markFallbackQueriesRestartable(dq)
       dq:setRestartable()
       return DNSAction.None
     end
 
-    local function restartIncompleteAuthoritativeResponse(dr)
-      if dr.pool ~= 'authoritative' or dr:getRestartCount() > 0 then
+    local function restartIncompleteResponse(dr)
+      if (dr.pool ~= 'authoritative' and dr.pool ~= 'recursive') or dr:getRestartCount() > 0 then
         return DNSResponseAction.None
       end
 
-      local incomplete = dr.rcode == DNSRCode.NXDOMAIN or
-        dr.rcode == DNSRCode.SERVFAIL or
-        dr.rcode == DNSRCode.REFUSED
+      local incomplete = dr.rcode == DNSRCode.NXDOMAIN
+
+      if dr.pool == 'authoritative' then
+        incomplete = incomplete or dr.rcode == DNSRCode.SERVFAIL or
+          dr.rcode == DNSRCode.REFUSED
+      end
 
       if not incomplete and dr.rcode == DNSRCode.NOERROR then
         local packet = newDNSPacketOverlay(dr:getContent())
@@ -675,7 +682,7 @@ data:
               })
             }))
           }),
-          LuaAction(markAuthoritativeQueriesRestartable)
+          LuaAction(markFallbackQueriesRestartable)
         ),
           {{- end }}
 
@@ -744,6 +751,27 @@ data:
         {{- end }}
 
         {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks }}
+          {{- if and .Values.dnsdist.authoritative.fallback.enabled .Values.dnsdist.authoritative.fallback.recursiveZones }}
+        -- Preserve queries in split public/local zones for a Cloudflare retry
+        -- if the local Recursor returns no answer.
+
+        newRuleAction(
+          AndRule({
+            QNameSuffixRule({
+              {{- range .Values.dnsdist.authoritative.fallback.recursiveZones }}
+              {{ . | quote }},
+              {{- end }}
+            }),
+            NetmaskGroupRule({
+              {{- range .Values.dnsdist.recursive.allowedNetworks }}
+              {{ . | quote }},
+              {{- end }}
+            })
+          }),
+          LuaAction(markFallbackQueriesRestartable)
+        ),
+          {{- end }}
+
         -- Route configured client networks to the recursive pool.
         -- PowerDNS Recursor performs normal DNSSEC validation.
 
@@ -875,11 +903,24 @@ data:
             })
           }))
         }),
-        LuaResponseAction(restartIncompleteAuthoritativeResponse),
+        LuaResponseAction(restartIncompleteResponse),
         {
           name='authoritative-incomplete-fallback'
         }
       )
+        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.authoritative.fallback.recursiveZones }}
+      addResponseAction(
+        QNameSuffixRule({
+          {{- range .Values.dnsdist.authoritative.fallback.recursiveZones }}
+          {{ . | quote }},
+          {{- end }}
+        }),
+        LuaResponseAction(restartIncompleteResponse),
+        {
+          name='recursive-incomplete-fallback'
+        }
+      )
+        {{- end }}
       {{- end }}
 
       -- Default backend selection policy.

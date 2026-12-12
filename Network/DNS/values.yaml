@@ -73,6 +73,9 @@ dnsdist:
     healthCheckName: 'mylogin.social.'
     fallback:
       enabled: true
+      # Retry recursive NXDOMAIN/NODATA for names absent from the local NS.
+      recursiveZones:
+        - 'mylogin.space.'
       excludedZones:
         - '222.165.66.in-addr.arpa.'
       servers:
@@ -270,6 +273,13 @@ dnsdist:
       - 'resolvemy.host.'
       - 'mylogin.social.'
       - 'mylogin.space.'
+    # Cloudflare owns this public-only subtree. Keep its CNAME resolution in
+    # Recursor so the LAN-specific GSLB answer rewrite still applies.
+    publicForwardZones:
+      - zone: 'int.mylogin.space.'
+        forwarders:
+          - '1.1.1.1'
+          - '1.0.0.1'
     k8gbForwardZones:
       - 'gslb.mylogin.space.'
       - 'gslb.mylogin.social.'
