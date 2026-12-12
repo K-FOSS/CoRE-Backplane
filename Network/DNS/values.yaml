@@ -52,39 +52,17 @@ dnsdist:
     minTtl: 0
     temporaryFailureTtl: 60
     staleTtl: 60
-  ecs:
-    # Send this site address as the ECS scope-zero value for geo-aware upstreams.
-    scopeZeroAddress: ''
-    ipv4Bits: 32
-    ipv6Bits: 128
-    ipv4CacheBits: 32
-    ipv6CacheBits: 128
-    addFor:
-      - '10.0.0.0/8'
-      - '172.16.0.0/12'
-      - '192.168.0.0/16'
-      - '100.64.0.0/10'
-      - 'fc00::/7'
-  ednsSubnetAllowList:
-    - '0.0.0.0/0'
-    - '::/0'
+    negativeTtl: 600
   authoritative:
     backend: ''
     healthCheckName: 'mylogin.social.'
-    fallback:
-      enabled: true
-      # Retry recursive NXDOMAIN/NODATA for names absent from the local NS.
-      recursiveZones:
-        - 'mylogin.space.'
-      recursiveSourceNetworks: []
-      excludedZones:
-        - '222.165.66.in-addr.arpa.'
-      servers:
-        - '1.1.1.1:53'
-        - '1.0.0.1:53'
     zones: []
-    dnssec:
-      disableValidationZones: []
+    # Parent domains follow public DNS normally; local NS is used only when
+    # that lookup returns SERVFAIL. Dedicated child zones take precedence.
+    publicFailureFallbackZones:
+      - 'mylogin.space.'
+      - 'mylogin.social.'
+      - 'resolvemy.host.'
   tenants:
     core.mylogin.space:
       authoritative:
@@ -92,9 +70,6 @@ dnsdist:
         zones:
           - 'syncmy.date.'
           - '222.165.66.in-addr.arpa.'
-        dnssec:
-          disableValidationZones:
-            - 'syncmy.date.'
       k8gb:
         healthCheckName: 'gslb.mylogin.space'
         zones:
@@ -109,11 +84,16 @@ dnsdist:
   kubernetes:
     enabled: false
     backend: ''
-    healthCheckName: 'cluster.local.'
-    healthCheckType: 'SOA'
-    zones:
-      - 'cluster.local.'
-    includeClusterDomain: true
+    # Argo CD's merge generator supplies only the current cluster, so the
+    # complete peer registry is maintained here from cluster registration
+    # domain and kubernetes-dns metadata.
+    clusters:
+      - name: 'core-home1-talos-prod'
+        domain: 'k8s.home1.resolvemy.host'
+        endpoint: '10.44.4.10:53'
+      - name: 'core-dc1-talos-prod'
+        domain: 'k3s.dc1.resolvemy.host'
+        endpoint: '10.44.0.10:53'
     allowedNetworks:
       - '10.0.0.0/8'
       - '172.16.0.0/12'
@@ -129,7 +109,12 @@ dnsdist:
   recursive:
     enabled: true
     backend: ''
-    allowedNetworks: []
+    allowedNetworks:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '100.64.0.0/10'
+      - 'fc00::/7'
   recursor:
     replicas: 3
     image:
@@ -178,13 +163,7 @@ dnsdist:
     socketDirectory: '/var/run/pdns-recursor'
     socketMode: '0600'
     dnssecValidation: 'validate'
-    # The local NS serves this unsigned zone; allow Recursor to follow its
-    # CNAME delegations without treating the forwarded answer as Bogus.
-    dnssecNegativeTrustAnchors:
-      - name: 'mylogin.social.'
-        reason: 'Local forwarded zone is unsigned'
-      - name: 'mylogin.space.'
-        reason: 'Local forwarded zone is unsigned'
+    dnssecNegativeTrustAnchors: []
     sysctls:
       net.ipv4.tcp_rmem: '4096 262144 67108864'
       net.ipv4.tcp_wmem: '4096 262144 67108864'
@@ -201,6 +180,21 @@ dnsdist:
     privateReverseZones:
       - '10.in-addr.arpa.'
       - '16.172.in-addr.arpa.'
+      - '17.172.in-addr.arpa.'
+      - '18.172.in-addr.arpa.'
+      - '19.172.in-addr.arpa.'
+      - '20.172.in-addr.arpa.'
+      - '21.172.in-addr.arpa.'
+      - '22.172.in-addr.arpa.'
+      - '23.172.in-addr.arpa.'
+      - '24.172.in-addr.arpa.'
+      - '25.172.in-addr.arpa.'
+      - '26.172.in-addr.arpa.'
+      - '27.172.in-addr.arpa.'
+      - '28.172.in-addr.arpa.'
+      - '29.172.in-addr.arpa.'
+      - '30.172.in-addr.arpa.'
+      - '31.172.in-addr.arpa.'
       - '168.192.in-addr.arpa.'
       - '64.100.in-addr.arpa.'
       - '65.100.in-addr.arpa.'
@@ -268,22 +262,7 @@ dnsdist:
       - '127.100.in-addr.arpa.'
       - 'c.f.ip6.arpa.'
       - 'd.f.ip6.arpa.'
-    # The local NS supplies CNAMEs in resolvemy.host.; Recursor then follows
-    # their targets through normal upstream recursion.
-    forwardZones:
-      - 'resolvemy.host.'
-      - 'mylogin.social.'
-      - 'mylogin.space.'
-    # Cloudflare owns this public-only subtree. Keep its CNAME resolution in
-    # Recursor so the LAN-specific GSLB answer rewrite still applies.
-    publicForwardZones:
-      - zone: 'int.mylogin.space.'
-        forwarders:
-          - '1.1.1.1'
-          - '1.0.0.1'
-    k8gbForwardZones:
-      - 'gslb.mylogin.space.'
-      - 'gslb.mylogin.social.'
+    forwardZones: []
     resources:
       requests:
         cpu: '100m'
@@ -291,12 +270,32 @@ dnsdist:
       limits:
         cpu: '1000m'
         memory: '512Mi'
-  cnameFilter:
-    enabled: false
-    target: 'unused.invalid.'
-    address: '10.0.0.19'
-    sourceNetworks: []
-  hostOverrides: []
+  # Tenant-specific rules may be injected by the owning ApplicationSet. They
+  # are scoped to this installation's tenant and never own dedicated zones.
+  tenantOverrides:
+    tenant: ''
+    cnameFilters: []
+    hostOverrides: []
+  answerRewrite:
+    enabled: true
+    maxTtl: 60
+    publicAddresses:
+      - '66.165.222.101'
+    publicHostnames: []
+    policies:
+      # First match wins. Keep the LAN rule ahead of wider private ranges.
+      - name: 'home1-lan'
+        cluster: 'core-home1-talos-prod'
+        sourceNetworks: ['10.0.0.0/24']
+        address: '10.0.0.19'
+      - name: 'home1-cluster'
+        cluster: 'core-home1-talos-prod'
+        sourceNetworks: ['172.20.56.0/21', '172.31.193.0/24']
+        serviceHostname: 'main-gw-dns-target.kube-system.svc'
+      - name: 'dc1-cluster'
+        cluster: 'core-dc1-talos-prod'
+        sourceNetworks: ['172.20.48.0/21', '172.31.241.0/24']
+        serviceHostname: 'main-gw-dns-target.kube-system.svc'
   service:
     type: 'LoadBalancer'
     loadBalancerClass: ''

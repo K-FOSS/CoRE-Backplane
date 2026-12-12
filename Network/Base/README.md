@@ -485,7 +485,7 @@ Role/RoleBinding is needed for the observed ServiceAccount access path.
 The owning [ApplicationSet](../../Apps/Network/Base.yaml) injects
 `kubeDNS.enabled: true`, `kubeDNS.clusterDomain` from
 `{{ .values.clusterDomain }}`, and each site's `values.kubeDNS` settings. Both
-sites supply `upstreams: ['1.1.1.1', '8.8.8.8']`. The shared Corefile lives in
+sites supply `upstreams: ['10.1.1.53']`. The shared Corefile lives in
 [`CoreDNSConfig.yaml`](templates/DNS/CoreDNSConfig.yaml), not the ApplicationSet.
 Defaults in [`values.yaml`](values.yaml) keep adoption disabled and reject
 missing domains/images or empty upstream lists when enabled.

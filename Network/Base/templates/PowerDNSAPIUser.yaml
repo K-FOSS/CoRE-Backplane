@@ -1,0 +1,34 @@
+{{- if (index .Values "pdns-dns").enabled }}
+apiVersion: mylogin.space/v1alpha1
+kind: User
+metadata:
+  name: 'external-dns-core-pdns-db'
+  namespace: 'kube-system'
+spec:
+  name: 'Network Base PowerDNS ExternalDNS {{ required "pdnsPowerDNS.clusterName is required" .Values.pdnsPowerDNS.clusterName }}'
+  username: 'base-pdns-{{ .Values.pdnsPowerDNS.clusterName }}'
+  groups:
+    - 'LDAPService'
+  psql:
+    enabled: true
+    createUserDatabase: false
+    database: 'DlzcnePHKR'
+    hostname: {{ required "pdnsPowerDNS.databaseHost is required" .Values.pdnsPowerDNS.databaseHost | quote }}
+    uri: 'postgresql://'
+    readOnly: false
+    databases:
+      - 'DlzcnePHKR'
+    tables:
+      - 'domains'
+      - 'records'
+      - 'comments'
+      - 'domainmetadata'
+      - 'cryptokeys'
+      - 'tsigkeys'
+      - 'supermasters'
+    crossplane:
+      crossplaneProvider: {{ required "pdnsPowerDNS.crossplaneProvider is required" .Values.pdnsPowerDNS.crossplaneProvider | quote }}
+      terraformProvider: {{ required "pdnsPowerDNS.terraformProvider is required" .Values.pdnsPowerDNS.terraformProvider | quote }}
+  writeConnectionSecretToRef:
+    name: 'external-dns-core-pdns-db-creds'
+{{- end }}

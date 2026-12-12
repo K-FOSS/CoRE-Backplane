@@ -51,17 +51,12 @@ data:
             class error
         }
         prometheus :9153
-        kubernetes cluster.local {{ $domain }} in-addr.arpa ip6.arpa {
+        kubernetes cluster.local {{ $domain }} {
             pods insecure
-            {{- if .Values.kubeDNS.forwardUnmatchedClusterDomain }}
-            fallthrough in-addr.arpa ip6.arpa {{ $domain }}
-            {{- else }}
-            fallthrough in-addr.arpa ip6.arpa
-            {{- end }}
             ttl 30
         }
-        fanout . {{ join " " .Values.kubeDNS.upstreams }} {
-            network UDP
+        forward . {{ join " " .Values.kubeDNS.upstreams }} {
+            policy sequential
         }
         cache 300 {
             disable success {{ $domain }}
@@ -70,5 +65,19 @@ data:
         loop
         reload
         loadbalance
+    }
+    in-addr.arpa:53 ip6.arpa:53 {
+        errors
+        kubernetes cluster.local {{ $domain }} in-addr.arpa ip6.arpa {
+            pods insecure
+            fallthrough
+            ttl 30
+        }
+        # All non-Kubernetes PTR lookups use the dnsdist policy, including
+        # private reverse namespaces. They never race public upstreams.
+        forward . {{ required "kubeDNS.privateReverseUpstream is required" .Values.kubeDNS.privateReverseUpstream }}
+        cache 300
+        loop
+        reload
     }
 {{- end }}

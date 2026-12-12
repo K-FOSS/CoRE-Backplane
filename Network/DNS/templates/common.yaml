@@ -245,6 +245,8 @@ service:
     controller: main
     primary: true
     forceRename: 'dnsdist'
+    labels:
+      wan-mode: 'public'
     type: {{ .Values.dnsdist.service.type }}
     externalTrafficPolicy: {{ .Values.dnsdist.service.externalTrafficPolicy }}
     loadBalancerClass: {{ .Values.dnsdist.service.loadBalancerClass | quote }}
@@ -371,11 +373,6 @@ persistence:
           - path: '/etc/powerdns/recursor.yml'
             subPath: 'recursor.yml'
             readOnly: true
-          {{- if .Values.dnsdist.cnameFilter.enabled }}
-          - path: '/etc/powerdns/cname-filter.lua'
-            subPath: 'cname-filter.lua'
-            readOnly: true
-          {{- end }}
   recursor-runtime:
     type: emptyDir
     advancedMounts:

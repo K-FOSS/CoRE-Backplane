@@ -15,7 +15,7 @@ through the pinned [BJW-S common library chart
 The ConfigMap source remains in [`templates/DNSDistConfig.yaml`](templates/DNSDistConfig.yaml)
 and is parsed into the common chart values; BJW-S includes its checksum on the
 Recursor controller so changes to its Lua script roll the Recursor pods.
-ServiceMonitor resources use the common chart's native `serviceMonitor`
+PodMonitor resources use the common chart's native `podMonitor`
 configuration.
 
 ## Routing and exposure

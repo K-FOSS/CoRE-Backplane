@@ -2,8 +2,8 @@
 kubeDNS:
   enabled: false
   clusterDomain: ''
-  forwardUnmatchedClusterDomain: false
-  upstreams: ['1.1.1.1', '8.8.8.8']
+  upstreams: ['10.1.1.53']
+  privateReverseUpstream: '10.1.1.53'
   replicas: 4
   image: 'kristianfjones/coredns-docker:core0@sha256:538e1122e930f523c8fecc64c7358148a6f9b52a88d1db202c984efc08730604'
   tracing:
@@ -1301,3 +1301,146 @@ frr-k8s:
 
     frr:
       acceptIncomingBGPConnections: true
+
+# Mirror labelled public Kubernetes records into site-local PowerDNS so the
+# local authoritative database can answer during public DNS outages.
+pdns-dns:
+  enabled: true
+  fullnameOverride: 'external-dns-core-pdns'
+  podAnnotations:
+    secret.reloader.stakater.com/reload: 'external-dns-core-pdns,external-dns-core-pdns-db-creds'
+  provider: 'pdns'
+  image:
+    registry: 'docker.io'
+    repository: 'bitnamilegacy/external-dns'
+  pdns:
+    apiUrl: 'http://127.0.0.1'
+    apiPort: '8081'
+    secretName: 'external-dns-core-pdns'
+  sources:
+    - 'service'
+    - 'gateway-httproute'
+    - 'crd'
+  crd:
+    create: false
+    apiversion: 'externaldns.k8s.io/v1alpha1'
+    kind: 'DNSEndpoint'
+  publishInternalServices: true
+  labelFilter: 'wan-mode=public'
+  domainFilters:
+    - 'mylogin.space'
+    - 'mylogin.social'
+    - 'resolvemy.host'
+    - 'syncmy.date'
+  policy: 'upsert-only'
+  registry: 'noop'
+
+  sidecars:
+    - name: 'pdns-api'
+      image: 'powerdns/pdns-auth-51:5.1.7@sha256:a8e7fafd960caec0253d63cb0bac5ee0620d5e8ea34e942b023240f19fcdc556'
+      imagePullPolicy: 'IfNotPresent'
+      command:
+        - '/usr/local/sbin/pdns_server'
+      args:
+        - '--config-dir=/etc/pdns'
+        - '--disable-syslog=yes'
+        - '--socket-dir=/tmp'
+        - '--launch=gpgsql'
+        - '--load-modules=libgpgsqlbackend.so'
+        - '--gpgsql-host=psql-main.core-prod.svc.{{ .Values.clusterDomain }}'
+        - '--gpgsql-port=5432'
+        - '--gpgsql-dbname=DlzcnePHKR'
+        - '--gpgsql-user=$(USERNAME)'
+        - '--gpgsql-password=$(PASSWORD)'
+        - '--gpgsql-dnssec=yes'
+        - '--local-address=127.0.0.1'
+        - '--local-port=5300'
+        - '--cache-ttl=0'
+        - '--query-cache-ttl=0'
+        - '--negquery-cache-ttl=0'
+        - '--zone-cache-refresh-interval=0'
+        - '--zone-metadata-cache-ttl=0'
+        - '--primary=no'
+        - '--secondary=no'
+        - '--dnsupdate=no'
+        - '--forward-dnsupdate=no'
+        - '--webserver=yes'
+        - '--webserver-address=127.0.0.1'
+        - '--webserver-allow-from=127.0.0.1'
+        - '--webserver-port=8081'
+      env:
+        - name: 'USERNAME'
+          valueFrom:
+            secretKeyRef:
+              name: 'external-dns-core-pdns-db-creds'
+              key: 'username'
+        - name: 'PASSWORD'
+          valueFrom:
+            secretKeyRef:
+              name: 'external-dns-core-pdns-db-creds'
+              key: 'password'
+      volumeMounts:
+        - name: 'pdns-api-config'
+          mountPath: '/etc/pdns/pdns.conf'
+          subPath: 'pdns.conf'
+          readOnly: true
+        - name: 'pdns-api-key'
+          mountPath: '/etc/pdns/conf.d/web.conf'
+          subPath: 'web.conf'
+          readOnly: true
+        - name: 'pdns-tmp'
+          mountPath: '/tmp'
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        runAsUser: 953
+        runAsGroup: 953
+        capabilities:
+          drop: ['ALL']
+      resources:
+        requests:
+          cpu: '25m'
+          memory: '64Mi'
+        limits:
+          cpu: '500m'
+          memory: '256Mi'
+      livenessProbe:
+        exec:
+          command:
+            - '/usr/local/bin/pdns_control'
+            - '--socket-dir=/tmp'
+            - 'rping'
+        periodSeconds: 15
+      readinessProbe:
+        exec:
+          command:
+            - '/usr/local/bin/pdns_control'
+            - '--socket-dir=/tmp'
+            - 'list-zones'
+        periodSeconds: 5
+        timeoutSeconds: 5
+      startupProbe:
+        exec:
+          command:
+            - '/usr/local/bin/pdns_control'
+            - '--socket-dir=/tmp'
+            - 'rping'
+        periodSeconds: 5
+        failureThreshold: 60
+  extraVolumes:
+    - name: 'pdns-api-config'
+      configMap:
+        name: 'external-dns-core-pdns-api-config'
+    - name: 'pdns-api-key'
+      secret:
+        secretName: 'external-dns-core-pdns'
+    - name: 'pdns-tmp'
+      emptyDir: {}
+
+# Dedicated writable table identity for the PowerDNS sidecar.
+pdnsPowerDNS:
+  clusterName: ''
+  databaseHost: ''
+  crossplaneProvider: ''
+  terraformProvider: ''

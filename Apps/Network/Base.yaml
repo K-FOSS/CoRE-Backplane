@@ -49,8 +49,7 @@ spec:
                     kubeVip:
                       enabled: false
                     kubeDNS:
-                      upstreams: ['10.1.1.53', '1.1.1.1', '8.8.8.8']
-                      forwardUnmatchedClusterDomain: true
+                      upstreams: ['10.1.1.53']
                     kubeDNSTracingEnabled: false
                     nodePortNetwork: 172.31.241.0/24
                     clusterId: 2
@@ -146,7 +145,7 @@ spec:
                         value: 'testing'
                         effect: 'NoSchedule'
                     kubeDNS:
-                      upstreams: ['10.1.1.53', '1.1.1.1', '8.8.8.8']
+                      upstreams: ['10.1.1.53']
                       nodeAffinity:
                         requiredDuringSchedulingIgnoredDuringExecution:
                           nodeSelectorTerms:
@@ -344,6 +343,15 @@ spec:
                   clusterDomain: {{ .values.clusterDomain }}
 
                   txtOwnerId: {{ .values.clusterName }}
+
+                pdns-dns:
+                  clusterDomain: '{{ .values.clusterDomain }}'
+
+                pdnsPowerDNS:
+                  clusterName: '{{ .values.clusterName }}'
+                  databaseHost: 'psql-main.core-{{ .values.environment }}.svc.{{ .values.clusterDomain }}'
+                  crossplaneProvider: 'psql-main'
+                  terraformProvider: 'psql'
 
                 frr-k8s:
                   frrk8s:

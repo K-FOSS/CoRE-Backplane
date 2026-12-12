@@ -15,24 +15,62 @@
     {{- $recursiveHost := trimSuffix ":53" $recursiveBackend }}
 
     {{- $kubernetes := .Values.dnsdist.kubernetes | default dict }}
+    {{- $clusterRegistry := required "dnsdist.kubernetes.clusters must contain every DNS target cluster" $kubernetes.clusters }}
+    {{- $clusterNames := dict }}
+    {{- $clusterDomains := dict }}
+    {{- $clusterEndpoints := dict }}
+    {{- $localCluster := dict }}
+    {{- range $cluster := $clusterRegistry }}
+      {{- $name := required "cluster registry entry needs name" $cluster.name }}
+      {{- $domain := required (printf "cluster %s needs domain" $name) $cluster.domain }}
+      {{- $endpoint := required (printf "cluster %s needs CoreDNS endpoint" $name) $cluster.endpoint }}
+      {{- if or (hasKey $clusterNames $name) (hasKey $clusterDomains $domain) (hasKey $clusterEndpoints $endpoint) }}
+        {{- fail (printf "duplicate cluster name, domain, or CoreDNS endpoint in DNS registry: %s" $name) }}
+      {{- end }}
+      {{- if not (regexMatch "^[a-z0-9.-]+$" $domain) }}
+        {{- fail (printf "invalid cluster domain for %s" $name) }}
+      {{- end }}
+      {{- if not (regexMatch "^[0-9.]+:53$" $endpoint) }}
+        {{- fail (printf "cluster %s CoreDNS endpoint must be an IPv4 address on port 53" $name) }}
+      {{- end }}
+      {{- $_ := set $clusterNames $name true }}
+      {{- $_ := set $clusterDomains $domain true }}
+      {{- $_ := set $clusterEndpoints $endpoint true }}
+      {{- if eq $name $.Values.cluster.name }}
+        {{- $_ := set $localCluster "name" $name }}
+        {{- $_ := set $localCluster "domain" $domain }}
+        {{- $_ := set $localCluster "endpoint" $endpoint }}
+      {{- end }}
+    {{- end }}
+    {{- if .Values.dnsdist.enabled }}
+      {{- if not $localCluster.name }}
+        {{- fail (printf "cluster %s is missing from the DNS registry" .Values.cluster.name) }}
+      {{- end }}
+      {{- if ne $localCluster.domain .Values.cluster.kubernetesDomain }}
+        {{- fail (printf "cluster %s DNS registry domain disagrees with Argo CD cluster metadata" .Values.cluster.name) }}
+      {{- end }}
+      {{- if ne $localCluster.endpoint $kubernetes.backend }}
+        {{- fail (printf "cluster %s DNS registry endpoint disagrees with Argo CD cluster metadata" .Values.cluster.name) }}
+      {{- end }}
+    {{- end }}
     {{- $tenant := index .Values.dnsdist.tenants .Values.cluster.tenant | default dict }}
     {{- $tenantAuthoritative := $tenant.authoritative | default .Values.dnsdist.authoritative }}
     {{- $tenantK8GB := $tenant.k8gb | default .Values.dnsdist.k8gb }}
+    {{- $tenantOverrides := .Values.dnsdist.tenantOverrides | default dict }}
+    {{- if and $tenantOverrides.tenant (ne $tenantOverrides.tenant .Values.cluster.tenant) }}
+      {{- fail "dnsdist tenant overrides disagree with cluster tenant metadata" }}
+    {{- end }}
+    {{- range $filter := $tenantOverrides.cnameFilters }}
+      {{- $_ := required "tenant cnameFilter target is required" $filter.target }}
+      {{- $_ := required "tenant cnameFilter address is required" $filter.address }}
+      {{- $_ := required "tenant cnameFilter sourceNetworks are required" $filter.sourceNetworks }}
+    {{- end }}
+    {{- range $override := $tenantOverrides.hostOverrides }}
+      {{- $_ := required "tenant hostOverride hostname is required" $override.hostname }}
+      {{- $_ := required "tenant hostOverride addresses are required" $override.addresses }}
+      {{- $_ := required "tenant hostOverride sourceNetworks are required" $override.sourceNetworks }}
+    {{- end }}
     {{- $searchDomainCompatibility := .Values.dnsdist.searchDomainCompatibility | default dict }}
-    {{- $authoritativeDNSSEC := $tenantAuthoritative.dnssec | default dict }}
-    {{- $authoritativeDNSSECDisabledZones := $authoritativeDNSSEC.disableValidationZones | default list }}
-
-    {{- $kubernetesZones := list }}
-
-    {{- range $kubernetes.zones }}
-      {{- $kubernetesZones = append $kubernetesZones (printf "%s." (trimSuffix "." .)) }}
-    {{- end }}
-
-    {{- if and $kubernetes.includeClusterDomain .Values.cluster.kubernetesDomain }}
-      {{- $kubernetesZones = append $kubernetesZones (printf "%s." (trimSuffix "." .Values.cluster.kubernetesDomain)) }}
-    {{- end }}
-
-    {{- $kubernetesZones = uniq $kubernetesZones }}
 
 data:
   recursor.yml: |
@@ -41,9 +79,6 @@ data:
         - '{{ .Values.dnsdist.recursor.listenAddress }}:{{ .Values.dnsdist.recursor.port }}'
       allow_from:
         {{- toYaml .Values.dnsdist.recursor.allowFrom | nindent 8 }}
-      {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
-      use_incoming_edns_subnet: true
-      {{- end }}
       max_tcp_clients: {{ .Values.dnsdist.recursor.maxTcpClients }}
       max_tcp_per_client: {{ .Values.dnsdist.recursor.maxTcpPerClient }}
       max_tcp_queries_per_connection: {{ .Values.dnsdist.recursor.maxTcpQueriesPerConnection }}
@@ -58,12 +93,17 @@ data:
       socket_dir: {{ .Values.dnsdist.recursor.socketDirectory | quote }}
       socket_mode: {{ .Values.dnsdist.recursor.socketMode | quote }}
       system_resolver_ttl: {{ .Values.dnsdist.recursor.systemResolverTtl }}
-      {{- if .Values.dnsdist.cnameFilter.enabled }}
-      lua_dns_script: '/etc/powerdns/cname-filter.lua'
-      {{- end }}
       forward_zones:
+        # Guard direct Recursor access against leaking Kubernetes names.
+        - zone: 'cluster.local.'
+          forwarders:
+            - {{ $localCluster.endpoint | quote }}
+        {{- range $cluster := $clusterRegistry }}
+        - zone: {{ printf "%s." $cluster.domain | quote }}
+          forwarders:
+            - {{ $cluster.endpoint | quote }}
+        {{- end }}
         {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
-        {{- $k8gbNameserver := printf "%s.k8gb.svc.%s" $k8gbServiceName .Values.cluster.kubernetesDomain }}
         {{- range .Values.dnsdist.recursor.privateReverseZones }}
         - zone: {{ . | quote }}
           forwarders:
@@ -74,15 +114,6 @@ data:
           forwarders:
             - {{ $tenantNameserver | quote }}
         {{- end }}
-        {{- range .Values.dnsdist.recursor.k8gbForwardZones }}
-        - zone: {{ . | quote }}
-          forwarders:
-            - {{ $k8gbNameserver | quote }}
-        {{- end }}
-      {{- with .Values.dnsdist.recursor.publicForwardZones }}
-      forward_zones_recurse:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
 
     recordcache:
       max_entries: {{ .Values.dnsdist.recursor.recordCache.maxEntries }}
@@ -110,15 +141,6 @@ data:
       dnstap_framestream_servers: []
       opentelemetry_trace_conditions: []
 
-    ecs:
-      add_for:
-        {{- toYaml .Values.dnsdist.ecs.addFor | nindent 8 }}
-      ipv4_bits: {{ .Values.dnsdist.ecs.ipv4Bits }}
-      ipv6_bits: {{ .Values.dnsdist.ecs.ipv6Bits }}
-      ipv4_cache_bits: {{ .Values.dnsdist.ecs.ipv4CacheBits }}
-      ipv6_cache_bits: {{ .Values.dnsdist.ecs.ipv6CacheBits }}
-      scope_zero_address: {{ .Values.dnsdist.ecs.scopeZeroAddress | quote }}
-
     webservice:
       webserver: {{ .Values.dnsdist.metrics.enabled }}
       address: '0.0.0.0'
@@ -131,86 +153,10 @@ data:
         - 'fc00::/7'
 
     outgoing:
-      edns_subnet_allow_list:
-        {{- toYaml .Values.dnsdist.ednsSubnetAllowList | nindent 8 }}
+      edns_subnet_allow_list: []
       tcp_fast_open_connect: {{ .Values.dnsdist.recursor.outgoingTcpFastOpenConnect }}
-      {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
-      # The configured site ECS address is still used for geo-aware upstreams;
-      # recursive CNAME filtering replaces client-provided ECS below.
-      {{- end }}
       dont_query:
         {{- toYaml .Values.dnsdist.recursor.dontQuery | nindent 8 }}
-
-  {{- if .Values.dnsdist.cnameFilter.enabled }}
-  cname-filter.lua: |
-    local cnameFilter = newDN({{ .Values.dnsdist.cnameFilter.target | quote }})
-    local cnameFilterAddress = {{ .Values.dnsdist.cnameFilter.address | quote }}
-
-    {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
-    local cnameFilterSourceNetworks = newNMG({
-      {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
-      {{ . | quote }},
-      {{- end }}
-    })
-    {{- end }}
-
-    function postresolve(dq)
-      if dq.qtype ~= pdns.A then
-        return false
-      end
-
-      {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
-      local sourceSubnet = dq:getEDNSSubnet()
-
-      if not sourceSubnet or sourceSubnet:empty() or not cnameFilterSourceNetworks:match(sourceSubnet:getNetwork()) then
-        return false
-      end
-      {{- end }}
-
-      local records = dq:getRecords()
-      local matched = false
-      local queryName = string.lower(dq.qname:toString())
-      local k8gbAnswer = queryName == 'gslb.mylogin.space.' or
-        string.sub(queryName, -string.len('.gslb.mylogin.space.')) == '.gslb.mylogin.space.'
-      local originalAddresses = {}
-
-      for _, record in pairs(records) do
-        if record.place == 1 and record.type == pdns.CNAME then
-          local target = string.lower(tostring(newDN(record:getContent())))
-
-          if target == 'gslb.mylogin.space.' or string.sub(target, -string.len('.gslb.mylogin.space.')) == '.gslb.mylogin.space.' then
-            k8gbAnswer = true
-          end
-
-          if newDN(record:getContent()) == cnameFilter then
-            matched = true
-          end
-        elseif record.place == 1 and record.type == pdns.A then
-          table.insert(originalAddresses, record:getContent())
-        end
-      end
-
-      matched = matched or (k8gbAnswer and #originalAddresses > 0)
-
-      if not matched then
-        return false
-      end
-
-      local retained = {}
-
-      for _, record in pairs(records) do
-        if record.place == 0 then
-          table.insert(retained, record)
-        end
-      end
-
-      dq:setRecords(retained)
-      dq.rcode = 0
-      dq:addAnswer(pdns.A, cnameFilterAddress, 60)
-
-      return true
-    end
-  {{- end }}
 
   dnsdist.conf: |
     -- PowerDNS dnsdist is the public DNS front door.
@@ -238,30 +184,6 @@ data:
       pendingBackendHealthChecks[backend.name] = {{ .Values.dnsdist.healthCheckWarmupSeconds }}
     end
 
-    local function addBackend(hostname, name, pool, checkType, checkClass, checkName)
-      getAddressInfo(hostname, function(_, addresses)
-        for _, address in ipairs(addresses) do
-          local backend = {
-            address=address:toString(),
-            name=name .. '-' .. address:toString(),
-            pool=pool,
-            checkType=checkType,
-            mustResolve=true
-          }
-
-          if checkClass ~= nil then
-            backend.checkClass=checkClass
-          end
-
-          if checkName ~= nil then
-            backend.checkName=checkName
-          end
-
-          addHealthCheckedBackend(backend)
-        end
-      end)
-    end
-
     local function startPendingBackendHealthChecks()
       for name, remaining in pairs(pendingBackendHealthChecks) do
         if remaining <= 1 then
@@ -281,6 +203,7 @@ data:
     local authoritativeHealthCheckName = {{ $tenantAuthoritative.healthCheckName | quote }}
     local authoritativeResolutionPending = false
     local recursiveResolutionPending = false
+    local k8gbResolutionPending = false
     local authoritativeRefreshCount = 0
 
     -- Dynamically synchronize authoritative ns-core backends.
@@ -375,9 +298,6 @@ data:
             address=backendAddress,
             name=name,
             pool='recursive',
-            {{- if .Values.dnsdist.cnameFilter.sourceNetworks }}
-            useClientSubnet=true,
-            {{- end }}
             checkType='SOA',
             checkName='.',
             mustResolve=true
@@ -406,60 +326,65 @@ data:
       )
     end
 
-    -- Discover authoritative backend replicas.
+    -- Keep the K8GB Service backend current across DNS and Service changes.
+    local function syncK8GBBackends(_, addresses)
+      k8gbResolutionPending = false
+      local desired = {}
+      for _, address in ipairs(addresses) do
+        local backendAddress = address:toString()
+        desired['k8gb-pod-' .. backendAddress] = backendAddress
+      end
+      local current = {}
+      for _, backend in ipairs(getServers()) do
+        local name = backend:getName()
+        if string.sub(name, 1, 9) == 'k8gb-pod-' then current[name] = backend end
+      end
+      for name, backendAddress in pairs(desired) do
+        if current[name] == nil then
+          addHealthCheckedBackend({address=backendAddress, name=name,
+            pool='k8gb', checkType='SOA',
+            checkName={{ $tenantK8GB.healthCheckName | quote }}, mustResolve=true})
+        end
+      end
+      for name, backend in pairs(current) do
+        if desired[name] == nil then
+          pendingBackendHealthChecks[name] = nil
+          rmServer(backend)
+        end
+      end
+    end
 
+    local function refreshK8GBBackends()
+      if k8gbResolutionPending then return end
+      k8gbResolutionPending = true
+      getAddressInfo({{ $k8gbHost | quote }}, syncK8GBBackends)
+    end
+
+    -- Discover backend replicas.
     refreshAuthoritativeBackends()
-
     {{- if .Values.dnsdist.recursive.enabled }}
-    -- Discover recursive backend replicas.
-
     refreshRecursiveBackends()
     {{- end }}
+    refreshK8GBBackends()
 
-    -- Register the delegated K8GB DNS backend.
-
-    addBackend(
-      {{ $k8gbHost | quote }},
-      'k8gb',
-      'k8gb',
-      'SOA',
-      nil,
-      {{ $tenantK8GB.healthCheckName | quote }}
-    )
-
-    {{- if $kubernetes.enabled }}
-    -- Register the site-local Kubernetes DNS forwarding backend.
-
+    -- Each cluster domain has a separate backend and health check. The
+    -- shared anycast resolver is never used to identify a cluster.
+    {{- range $cluster := $clusterRegistry }}
     addHealthCheckedBackend({
-      address={{ required "dnsdist.kubernetes.backend is required when Kubernetes forwarding is enabled" $kubernetes.backend | quote }},
-      name='kubernetes-coredns',
-      pool='kubernetes',
-      checkType={{ $kubernetes.healthCheckType | default "SOA" | quote }},
-      checkName={{ $kubernetes.healthCheckName | default "cluster.local." | quote }},
-      mustResolve=true
-    })
-    {{- end }}
-
-    {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-    -- Register Cloudflare as a fallback for incomplete answers from the
-    -- configured authoritative zones.
-
-    {{- range $fallbackIndex, $fallbackAddress := .Values.dnsdist.authoritative.fallback.servers }}
-    addHealthCheckedBackend({
-      address={{ $fallbackAddress | quote }},
-      name='authoritative-fallback-{{ $fallbackIndex }}',
-      pool='authoritative-fallback',
+      address={{ $cluster.endpoint | quote }},
+      name='kubernetes-{{ $cluster.name }}',
+      pool='kubernetes-{{ $cluster.name }}',
       checkType='A',
-      checkName='cloudflare.com.',
+      checkName={{ printf "kubernetes.default.svc.%s." $cluster.domain | quote }},
       mustResolve=true
     })
-    {{- end }}
     {{- end }}
 
     -- Load and apply query and response routing policies.
 
     dofile('/etc/dnsdist/rules.lua')
     applyRoutingRules()
+    refreshAnswerRewriteTargets()
 
     function maintenance()
       startPendingBackendHealthChecks()
@@ -470,6 +395,8 @@ data:
         authoritativeRefreshCount = 0
 
         refreshAuthoritativeBackends()
+        refreshK8GBBackends()
+        refreshAnswerRewriteTargets()
 
         {{- if .Values.dnsdist.recursive.enabled }}
         refreshRecursiveBackends()
@@ -478,504 +405,351 @@ data:
     end
 
   rules.lua: |
-    {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
-    -- Normalize selected NODATA responses so clients such as musl
-    -- continue processing their DNS search domains.
-    --
-    -- Preserve the existing authority SOA and other packet contents.
-    -- Clear the AD bit because the response has been modified.
+    -- Ordered, terminal routing. A backend failure stays within its pool.
+    local privateClients = newNMG()
+    {{- range .Values.dnsdist.kubernetes.allowedNetworks }}
+    privateClients:addMask({{ . | quote }})
+    {{- end }}
+    local recursiveClients = newNMG()
+    {{- range .Values.dnsdist.recursive.allowedNetworks }}
+    recursiveClients:addMask({{ . | quote }})
+    {{- end }}
 
-    local function rewriteSearchDomainNodata(dr)
-      local header = dr:getHeader()
+    local rewritePolicies = {}
+    {{- if .Values.dnsdist.answerRewrite.enabled }}
+    {{- range $policy := .Values.dnsdist.answerRewrite.policies }}
+    {{- if eq $policy.cluster $.Values.cluster.name }}
+    do
+      local clients = newNMG()
+      {{- range $policy.sourceNetworks }}
+      clients:addMask({{ . | quote }})
+      {{- end }}
+      table.insert(rewritePolicies, {name={{ $policy.name | quote }}, clients=clients,
+        address={{ default "" $policy.address | quote }}})
+    end
+    {{- end }}
+    {{- end }}
+    {{- end }}
 
-      header:setAD(false)
-      dr:setHeader(header)
-
-      dr.rcode = DNSRCode.NXDOMAIN
-
-      return DNSResponseAction.None, ""
+    local customCnameFilters = {}
+    {{- range $filter := $tenantOverrides.cnameFilters }}
+    do
+      local clients = newNMG()
+      {{- range $filter.sourceNetworks }}
+      clients:addMask({{ . | quote }})
+      {{- end }}
+      local target = string.lower({{ $filter.target | quote }})
+      if string.sub(target, -1) ~= '.' then target = target .. '.' end
+      table.insert(customCnameFilters, {target=target, address={{ $filter.address | quote }},
+        clients=clients})
     end
     {{- end }}
 
-    {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-    local function markFallbackQueriesRestartable(dq)
+    local publicAddresses = {}
+    {{- range .Values.dnsdist.answerRewrite.publicAddresses }}
+    publicAddresses[{{ . | quote }}] = true
+    {{- end }}
+    local publicHostAddresses = {}
+    local publicNames = {}
+    {{- range .Values.dnsdist.answerRewrite.publicHostnames }}
+    do
+      local name = string.lower({{ . | quote }})
+      if string.sub(name, -1) ~= '.' then name = name .. '.' end
+      publicNames[name] = true
+    end
+    {{- end }}
+
+    local function isPublicIngressAddress(address)
+      if publicAddresses[address] then return true end
+      for _, addresses in pairs(publicHostAddresses) do
+        if addresses[address] then return true end
+      end
+      return false
+    end
+
+    local function normalize(name)
+      local value = string.lower(name:toString())
+      if string.sub(value, -1) ~= '.' then value = value .. '.' end
+      return value
+    end
+
+    local function wireName(name)
+      local result = ''
+      for label in string.gmatch(name, '([^.]+)') do
+        result = result .. string.char(#label) .. label
+      end
+      return result .. string.char(0)
+    end
+
+    local function u16(value)
+      return string.char(math.floor(value / 256) % 256, value % 256)
+    end
+
+    local function u32(value)
+      return u16(math.floor(value / 65536)) .. u16(value % 65536)
+    end
+
+    local function ipv4Bytes(address)
+      local octets = {}
+      for octet in string.gmatch(address, '[^.]+') do
+        local number = tonumber(octet)
+        if number == nil or number < 0 or number > 255 then return nil end
+        table.insert(octets, number)
+      end
+      if #octets ~= 4 then return nil end
+      return string.char(octets[1], octets[2], octets[3], octets[4])
+    end
+
+    local function selectRewritePolicy(remote)
+      for _, policy in ipairs(rewritePolicies) do
+        if policy.clients:match(remote) then return policy end
+      end
+      return nil
+    end
+
+    local function rewriteIngressAnswer(dr)
+      if dr.qtype ~= DNSQType.A or dr.rcode ~= DNSRCode.NOERROR then
+        return DNSResponseAction.None
+      end
+      local policy = selectRewritePolicy(dr.remoteaddr)
+      if policy == nil and #customCnameFilters == 0 then return DNSResponseAction.None end
+      local packet = dr:getContent()
+      local overlay = newDNSPacketOverlay(packet)
+      if overlay == nil then return DNSResponseAction.None end
+      local current = normalize(dr.qname)
+      local seen = {}
+      local ttl = {{ .Values.dnsdist.answerRewrite.maxTtl }}
+      local matchedName = publicNames[current] == true
+      local customTarget = nil
+      local count = overlay:getRecordsCountInSection(DNSSection.Answer)
+      for depth=1, count + 1 do
+        if seen[current] then return DNSResponseAction.None end
+        seen[current] = true
+        if depth > 1 and customTarget == nil then
+          for _, filter in ipairs(customCnameFilters) do
+            if filter.target == current and filter.clients:match(dr.remoteaddr) then
+              customTarget = filter.address
+              break
+            end
+          end
+        end
+        local nextName = nil
+        for index=0, count-1 do
+          local record = overlay:getRecord(index)
+          if record.place == DNSSection.Answer and normalize(record.name) == current then
+            if record.type == DNSQType.A then
+              local address = parseARecord(packet, record)
+              local rewriteAddress = customTarget
+              if rewriteAddress == nil and policy ~= nil and policy.address ~= ''
+                and address ~= nil and
+                (isPublicIngressAddress(address:toString()) or matchedName) then
+                rewriteAddress = policy.address
+              end
+              if address ~= nil and rewriteAddress ~= nil then
+                ttl = math.min(ttl, record.ttl)
+                local target = ipv4Bytes(rewriteAddress)
+                if target == nil then return DNSResponseAction.None end
+                local high, low = string.byte(packet, 3, 4)
+                local flags = string.char(128 + (high % 2),
+                  (low >= 128 and 128 or 0) + (low % 32 >= 16 and 16 or 0))
+                local qname = wireName(dr.qname:toString())
+                local question = qname .. u16(DNSQType.A) .. u16(1)
+                local answer = string.char(192, 12) .. u16(DNSQType.A) .. u16(1)
+                  .. u32(ttl) .. u16(4) .. target
+                dr:setContent(string.sub(packet, 1, 2) .. flags .. u16(1)
+                  .. u16(1) .. u16(0) .. u16(0) .. question .. answer)
+                dr.skipCache = true
+                return DNSResponseAction.None
+              end
+            elseif record.type == DNSQType.CNAME then
+              local cname = parseCNAMERecord(packet, record)
+              if cname ~= nil then
+                nextName = normalize(cname)
+                ttl = math.min(ttl, record.ttl)
+              end
+            end
+          end
+        end
+        if nextName == nil then break end
+        current = nextName
+        matchedName = matchedName or publicNames[current] == true
+      end
+      return DNSResponseAction.None
+    end
+
+    function refreshAnswerRewriteTargets()
+      {{- if .Values.dnsdist.answerRewrite.enabled }}
+      {{- range .Values.dnsdist.answerRewrite.publicHostnames }}
+      getAddressInfo({{ trimSuffix "." . | quote }}, function(_, addresses)
+        local current = {}
+        for _, address in ipairs(addresses) do
+          current[address:toString()] = true
+        end
+        publicHostAddresses[{{ trimSuffix "." . | quote }}] = current
+      end)
+      {{- end }}
+      {{- range $policy := .Values.dnsdist.answerRewrite.policies }}
+      {{- if and (eq $policy.cluster $.Values.cluster.name) $policy.serviceHostname }}
+      getAddressInfo({{ printf "%s.%s" $policy.serviceHostname $.Values.cluster.kubernetesDomain | quote }},
+        function(_, addresses)
+          for _, policy in ipairs(rewritePolicies) do
+            if policy.name == {{ $policy.name | quote }} then
+              policy.address = #addresses > 0 and addresses[1]:toString() or ''
+            end
+          end
+        end)
+      {{- end }}
+      {{- end }}
+      {{- end }}
+    end
+
+    local publicFailureFallbackZones = {
+      {{- range .Values.dnsdist.authoritative.publicFailureFallbackZones }}
+      {{ . | quote }},
+      {{- end }}
+    }
+
+    local function inPublicFailureFallbackZone(name)
+      for _, suffix in ipairs(publicFailureFallbackZones) do
+        if name == suffix or string.sub(name, -#suffix-1) == '.' .. suffix then
+          return true
+        end
+      end
+      return false
+    end
+
+    local function preparePublicFailureFallback(dq)
       dq:setRestartable()
       return DNSAction.None
     end
 
-    local function restartIncompleteResponse(dr)
-      if (dr.pool ~= 'authoritative' and dr.pool ~= 'recursive') or dr:getRestartCount() > 0 then
-        return DNSResponseAction.None
-      end
-
-      local incomplete = dr.rcode == DNSRCode.NXDOMAIN
-
-      if dr.pool == 'authoritative' then
-        incomplete = incomplete or dr.rcode == DNSRCode.SERVFAIL or
-          dr.rcode == DNSRCode.REFUSED
-      end
-
-      if not incomplete and dr.rcode == DNSRCode.NOERROR then
-        local packet = newDNSPacketOverlay(dr:getContent())
-        incomplete = packet:getRecordsCountInSection(DNSSection.Answer) == 0
-      end
-
-      if incomplete then
-        dr.pool = 'authoritative-fallback'
+    local function retryPublicFailureAtLocalNS(dr)
+      if dr.pool == 'recursive' and dr.rcode == DNSRCode.SERVFAIL
+        and inPublicFailureFallbackZone(normalize(dr.qname)) then
+        dr.pool = 'authoritative'
         dr:restart()
       end
+      return DNSResponseAction.None
+    end
 
+    {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
+    local function rewriteSearchDomainNodata(dr)
+      local header = dr:getHeader()
+      header:setAD(false)
+      dr:setHeader(header)
+      dr.rcode = DNSRCode.NXDOMAIN
       return DNSResponseAction.None
     end
     {{- end }}
 
     function applyRoutingRules()
-      setRules({
-        {{- if and $kubernetes.enabled $kubernetesZones }}
-
-          {{- if $kubernetes.allowedNetworks }}
-        -- Forward internal Kubernetes DNS zones to site-local CoreDNS.
-
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range $kubernetesZones }}
-              {{ . | quote }},
-              {{- end }}
-            }),
-            NetmaskGroupRule({
-              {{- range $kubernetes.allowedNetworks }}
-              {{ . | quote }},
-              {{- end }}
-            })
-          }),
-          PoolAction('kubernetes')
-        ),
-          {{- end }}
-
-        {{- end }}
-
-        {{- if $kubernetesZones }}
-        -- Prevent unauthorized clients from resolving Kubernetes zones.
-        -- Also refuse these zones when local forwarding is disabled,
-        -- rather than leaking private names into public recursion.
-
-        newRuleAction(
-          QNameSuffixRule({
-            {{- range $kubernetesZones }}
-            {{ . | quote }},
-            {{- end }}
-          }),
-          RCodeAction(DNSRCode.REFUSED)
-        ),
-        {{- end }}
-
-        {{- range (default (list) .Values.dnsdist.hostOverrides) }}
-        -- Static host override.
-
-        newRuleAction(
-          {{- if .sourceNetworks }}
-          AndRule({
-            QNameRule({{ printf "%s." (trimSuffix "." .hostname) | quote }}),
-            NetmaskGroupRule({
-              {{- range .sourceNetworks }}
-              {{ . | quote }},
-              {{- end }}
-            })
-          }),
-          {{- else }}
-          QNameRule({{ printf "%s." (trimSuffix "." .hostname) | quote }}),
-          {{- end }}
-          SpoofAction({
-            {{- range .addresses }}
-            {{ . | quote }},
-            {{- end }}
-          })
-        ),
-        {{- end }}
-
-        {{- if $tenantK8GB.zones }}
-          {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.cnameFilter.enabled .Values.dnsdist.cnameFilter.sourceNetworks }}
-        -- Local clients must pass through Recursor for the GSLB answer rewrite.
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range $tenantK8GB.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            }),
-            NetmaskGroupRule({
-              {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
-              {{ . | quote }},
-              {{- end }}
-            })
-          }),
-          SetECSOverrideAction(true)
-        ),
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range $tenantK8GB.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            }),
-            NetmaskGroupRule({
-              {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
-              {{ . | quote }},
-              {{- end }}
-            })
-          }),
-          SetECSPrefixLengthAction(32, 128)
-        ),
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range $tenantK8GB.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            }),
-            NetmaskGroupRule({
-              {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
-              {{ . | quote }},
-              {{- end }}
-            })
-          }),
-          PoolAction('recursive')
-        ),
-          {{- end }}
-        -- Route delegated global service discovery zones to K8GB.
-        -- These rules take precedence over parent authoritative zones.
-
-        newRuleAction(
-          QNameSuffixRule({
-            {{- range $tenantK8GB.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
-          }),
-          PoolAction('k8gb')
-        ),
-        {{- end }}
-
-        {{- if $tenantAuthoritative.zones }}
-
-          {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-        -- Preserve the original query so an incomplete authoritative response
-        -- can be retried against the Cloudflare fallback pool.
-
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range $tenantAuthoritative.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            }),
-            NotRule(OrRule({
-              QNameSuffixRule({
-                {{- range $tenantK8GB.zones }}
-                {{ printf "%s." (trimSuffix "." .) | quote }},
-                {{- end }}
-              }),
-              QNameSuffixRule({
-                {{- range .Values.dnsdist.authoritative.fallback.excludedZones }}
-                {{ printf "%s." (trimSuffix "." .) | quote }},
-                {{- end }}
-              })
-            }))
-          }),
-          LuaAction(markFallbackQueriesRestartable)
-        ),
-          {{- end }}
-
-          {{- if $authoritativeDNSSECDisabledZones }}
-        -- Set the Checking Disabled bit for explicitly configured
-        -- authoritative DNSSEC exception zones.
-        --
-        -- The query must match BOTH the DNSSEC exception list and
-        -- the authoritative routing list.
-        --
-        -- Kubernetes and K8GB routing have already been evaluated.
-        -- Matching queries proceed directly to the ns-core pool.
-        --
-        -- Ordinary recursive internet queries are not affected.
-
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range $authoritativeDNSSECDisabledZones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            }),
-            QNameSuffixRule({
-              {{- range $tenantAuthoritative.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            })
-          }),
-          SetDisableValidationAction()
-        ),
-          {{- end }}
-
-        -- Route configured authoritative zones directly to ns-core.
-
-        newRuleAction(
-          QNameSuffixRule({
-            {{- range $tenantAuthoritative.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
-          }),
-          PoolAction('authoritative')
-        ),
-        {{- end }}
-
-        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks .Values.dnsdist.cnameFilter.sourceNetworks }}
-        -- Replace client-supplied ECS with the actual client address.
-        -- Recursor limits outgoing ECS to configured upstream resolvers.
-
-        newRuleAction(
-          NetmaskGroupRule({
-            {{- range .Values.dnsdist.recursive.allowedNetworks }}
-            {{ . | quote }},
-            {{- end }}
-          }),
-          SetECSOverrideAction(true)
-        ),
-
-        newRuleAction(
-          NetmaskGroupRule({
-            {{- range .Values.dnsdist.recursive.allowedNetworks }}
-            {{ . | quote }},
-            {{- end }}
-          }),
-          SetECSPrefixLengthAction(32, 128)
-        ),
-        {{- end }}
-
-        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.recursive.allowedNetworks }}
-          {{- if and .Values.dnsdist.authoritative.fallback.enabled .Values.dnsdist.authoritative.fallback.recursiveZones .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
-        -- Preserve queries in split public/local zones for a Cloudflare retry
-        -- if the local Recursor returns no answer.
-
-        newRuleAction(
-          AndRule({
-            QNameSuffixRule({
-              {{- range .Values.dnsdist.authoritative.fallback.recursiveZones }}
-              {{ . | quote }},
-              {{- end }}
-            }),
-            NetmaskGroupRule({
-              {{- range .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
-              {{ . | quote }},
-              {{- end }}
-            })
-          }),
-          LuaAction(markFallbackQueriesRestartable)
-        ),
-          {{- end }}
-
-        -- Route configured client networks to the recursive pool.
-        -- PowerDNS Recursor performs normal DNSSEC validation.
-
-        newRuleAction(
-          NetmaskGroupRule({
-            {{- range .Values.dnsdist.recursive.allowedNetworks }}
-            {{ . | quote }},
-            {{- end }}
-          }),
-          PoolAction('recursive')
-        ),
-        {{- end }}
-
-        -- Default to the authoritative pool.
-        -- This preserves public authoritative DNS service.
-
-        newRuleAction(
-          AllRule(),
-          PoolAction('authoritative')
-        )
-      })
-
-      -- Reset response rules before rebuilding the response chain.
-
-      clearResponseRules()
-
       {{- if not .Values.dnsdist.ipv6.enabled }}
-      -- Keep this listener IPv4-only at the DNS answer layer as well as at
-      -- the Kubernetes Service layer: no AAAA records are returned, including
-      -- AAAA records embedded in an ANY response.
-
-      addResponseAction(
-        AllRule(),
-        ClearRecordTypesResponseAction({DNSQType.AAAA}),
-        {
-          name='disable-ipv6-answers'
-        }
-      )
+      addResponseAction(AllRule(), ClearRecordTypesResponseAction({DNSQType.AAAA}))
       {{- end }}
-
       {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
-      -- Normalize selected NODATA responses beneath explicitly
-      -- configured DNS search domains.
-      --
-      -- Matching conditions:
-      --   * Configured search-domain suffix.
-      --   * Configured client source network.
-      --   * A or AAAA query.
-      --   * NOERROR response.
-      --   * Empty answer section.
-      --   * One SOA record in the authority section.
-      --   * Configured minimum number of DNS labels.
-      --
-      -- QNameLabelsCountRule matches outside the specified range.
-
-      addResponseAction(
-        AndRule({
-          QNameSuffixRule({
-            {{- range $searchDomainCompatibility.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
-          }),
-          NetmaskGroupRule({
-            {{- range $searchDomainCompatibility.sourceNetworks }}
-            {{ . | quote }},
-            {{- end }}
-          }),
-          OrRule({
-            QTypeRule(DNSQType.A),
-            QTypeRule(DNSQType.AAAA)
-          }),
-          RCodeRule(DNSRCode.NOERROR),
-
-          -- Require an empty answer section.
-
-          RecordsCountRule(
-            1,
-            0,
-            0
-          ),
-
-          -- Require one SOA in the authority section.
-
-          RecordsTypeCountRule(
-            2,
-            DNSQType.SOA,
-            1,
-            1
-          ),
-
-          {{- if $searchDomainCompatibility.excludeDNSSEC }}
-          -- Do not rewrite responses carrying the DNSSEC OK bit.
-
-          NotRule(DNSSECRule()),
+      addResponseAction(AndRule({
+        QNameSuffixRule({
+          {{- range $searchDomainCompatibility.zones }}
+          {{ printf "%s." (trimSuffix "." .) | quote }},
           {{- end }}
-
-          -- Match names containing at least minimumLabels labels.
-
-          QNameLabelsCountRule(
-            0,
-            {{ sub ($searchDomainCompatibility.minimumLabels | default 7) 1 }}
-          )
         }),
-        LuaResponseAction(rewriteSearchDomainNodata),
-        {
-          name='site-search-domain-nodata'
-        }
-      )
-      {{- end }}
-
-      {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-      addResponseAction(
-        AndRule({
-          QNameSuffixRule({
-            {{- range $tenantAuthoritative.zones }}
-            {{ printf "%s." (trimSuffix "." .) | quote }},
-            {{- end }}
-          }),
-          NotRule(OrRule({
-            QNameSuffixRule({
-              {{- range $tenantK8GB.zones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            }),
-            QNameSuffixRule({
-              {{- range .Values.dnsdist.authoritative.fallback.excludedZones }}
-              {{ printf "%s." (trimSuffix "." .) | quote }},
-              {{- end }}
-            })
-          }))
+        NetmaskGroupRule({
+          {{- range $searchDomainCompatibility.sourceNetworks }}
+          {{ . | quote }},
+          {{- end }}
         }),
-        LuaResponseAction(restartIncompleteResponse),
-        {
-          name='authoritative-incomplete-fallback'
-        }
-      )
-        {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.authoritative.fallback.recursiveZones .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
-      addResponseAction(
-        AndRule({
-          QNameSuffixRule({
-            {{- range .Values.dnsdist.authoritative.fallback.recursiveZones }}
-            {{ . | quote }},
-            {{- end }}
-          }),
-          NetmaskGroupRule({
-            {{- range .Values.dnsdist.authoritative.fallback.recursiveSourceNetworks }}
-            {{ . | quote }},
-            {{- end }}
-          })
-        }),
-        LuaResponseAction(restartIncompleteResponse),
-        {
-          name='recursive-incomplete-fallback'
-        }
-      )
+        OrRule({QTypeRule(DNSQType.A), QTypeRule(DNSQType.AAAA)}),
+        RCodeRule(DNSRCode.NOERROR),
+        RecordsCountRule(1, 0, 0),
+        RecordsTypeCountRule(2, DNSQType.SOA, 1, 1),
+        {{- if $searchDomainCompatibility.excludeDNSSEC }}
+        NotRule(DNSSECRule()),
         {{- end }}
+        QNameLabelsCountRule(0, {{ sub ($searchDomainCompatibility.minimumLabels | default 7) 1 }})
+      }), LuaResponseAction(rewriteSearchDomainNodata))
       {{- end }}
-
-      -- Default backend selection policy.
-
-      setServerPolicy(firstAvailable)
-
-      -- Balance traffic across healthy authoritative backend replicas.
+      {{- if or .Values.dnsdist.answerRewrite.enabled $tenantOverrides.cnameFilters }}
+      -- Queries eligible for an altered answer bypass the shared packet cache.
+      for _, policy in ipairs(rewritePolicies) do
+        addAction(AndRule({QTypeRule(DNSQType.A), NetmaskGroupRule(policy.clients)}),
+          SetSkipCacheAction())
+      end
+      for _, filter in ipairs(customCnameFilters) do
+        addAction(AndRule({QTypeRule(DNSQType.A), NetmaskGroupRule(filter.clients)}),
+          SetSkipCacheAction())
+      end
+      addResponseAction(AllRule(), LuaResponseAction(rewriteIngressAnswer))
+      {{- end }}
+      addResponseAction(AllRule(), LuaResponseAction(retryPublicFailureAtLocalNS))
+      -- K8GB is authoritative for both configured GSLB suffixes.
+      {{- range $tenantK8GB.zones }}
+      addAction(QNameSuffixRule({{ . | quote }}), PoolAction('k8gb'))
+      {{- end }}
+      -- The receiving cluster owns cluster.local. Every distinct domain has
+      -- its own uniquely addressed CoreDNS backend.
+      addAction(AndRule({QNameSuffixRule('cluster.local.'), NetmaskGroupRule(privateClients)}),
+        PoolAction('kubernetes-{{ .Values.cluster.name }}'))
+      addAction(QNameSuffixRule('cluster.local.'), RCodeAction(DNSRCode.REFUSED))
+      {{- range $cluster := $clusterRegistry }}
+      addAction(AndRule({QNameSuffixRule({{ printf "%s." $cluster.domain | quote }}),
+        NetmaskGroupRule(privateClients)}), PoolAction('kubernetes-{{ $cluster.name }}'))
+      addAction(QNameSuffixRule({{ printf "%s." $cluster.domain | quote }}),
+        RCodeAction(DNSRCode.REFUSED))
+      {{- end }}
+      -- Private reverse data is terminal at the local authoritative NS.
+      {{- range .Values.dnsdist.recursor.privateReverseZones }}
+      addAction(AndRule({QNameSuffixRule({{ . | quote }}), NetmaskGroupRule(privateClients)}),
+        PoolAction('authoritative'))
+      addAction(QNameSuffixRule({{ . | quote }}), RCodeAction(DNSRCode.REFUSED))
+      {{- end }}
+      {{- range $tenantAuthoritative.zones }}
+      addAction(QNameSuffixRule({{ . | quote }}), PoolAction('authoritative'))
+      {{- end }}
+      {{- range $override := $tenantOverrides.hostOverrides }}
+      do
+        local clients = newNMG()
+        {{- range $override.sourceNetworks }}
+        clients:addMask({{ . | quote }})
+        {{- end }}
+        addAction(AndRule({QTypeRule(DNSQType.A), QNameRule({{ $override.hostname | quote }}),
+          NetmaskGroupRule(clients)}), SetSkipCacheAction())
+        addAction(AndRule({QTypeRule(DNSQType.A), QNameRule({{ $override.hostname | quote }}),
+          NetmaskGroupRule(clients)}), SpoofAction({
+          {{- range $override.addresses }}
+          {{ . | quote }},
+          {{- end }}
+        }))
+      end
+      {{- end }}
+      {{- range .Values.dnsdist.authoritative.publicFailureFallbackZones }}
+      addAction(QNameSuffixRule({{ . | quote }}), LuaAction(preparePublicFailureFallback))
+      addAction(QNameSuffixRule({{ . | quote }}), PoolAction('recursive'))
+      {{- end }}
+      addAction(NetmaskGroupRule(recursiveClients), PoolAction('recursive'))
+      addAction(AllRule(), RCodeAction(DNSRCode.REFUSED))
 
       setPoolServerPolicy(roundrobin, 'authoritative')
-
-      {{- if .Values.dnsdist.recursive.enabled }}
-      -- Balance traffic across healthy recursive backend replicas.
-
       setPoolServerPolicy(roundrobin, 'recursive')
+      setPoolServerPolicy(roundrobin, 'k8gb')
+      {{- range $cluster := $clusterRegistry }}
+      setPoolServerPolicy(roundrobin, 'kubernetes-{{ $cluster.name }}')
       {{- end }}
-
-      {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-      setPoolServerPolicy(roundrobin, 'authoritative-fallback')
-      {{- end }}
-
       {{- if .Values.dnsdist.packetCache.enabled }}
-      -- Cache authoritative responses, including CNAME records, at dnsdist.
-      -- Recursor caching remains responsible for recursive answers.
-
-      local authoritativePacketCache = newPacketCache(
-        {{ .Values.dnsdist.packetCache.maxEntries }},
-        {
-          maxTTL={{ .Values.dnsdist.packetCache.maxTtl }},
-          minTTL={{ .Values.dnsdist.packetCache.minTtl }},
-          temporaryFailureTTL={{ .Values.dnsdist.packetCache.temporaryFailureTtl }},
-          staleTTL={{ .Values.dnsdist.packetCache.staleTtl }}
-        }
-      )
+      local authoritativePacketCache = newPacketCache({{ .Values.dnsdist.packetCache.maxEntries }},
+        {maxTTL={{ .Values.dnsdist.packetCache.maxTtl }},
+         maxNegativeTTL={{ .Values.dnsdist.packetCache.negativeTtl }},
+         minTTL={{ .Values.dnsdist.packetCache.minTtl }},
+         temporaryFailureTTL={{ .Values.dnsdist.packetCache.temporaryFailureTtl }},
+         staleTTL={{ .Values.dnsdist.packetCache.staleTtl }}})
       getPool('authoritative'):setCache(authoritativePacketCache)
-      {{- if .Values.dnsdist.authoritative.fallback.enabled }}
-      getPool('authoritative-fallback'):setCache(authoritativePacketCache)
-      {{- end }}
       {{- end }}
     end
 
     {{- if .Values.dnsdist.metrics.enabled }}
     webserver('0.0.0.0:{{ .Values.dnsdist.metrics.dnsdistPort }}')
-
-    setWebserverConfig({
-      statsRequireAuthentication=false,
+    setWebserverConfig({statsRequireAuthentication=false,
       acl='10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16, fc00::/7',
-      prometheusAddInstanceLabel=true
-    })
+      prometheusAddInstanceLabel=true})
     {{- end }}
   {{- end }}
 {{- end }}
