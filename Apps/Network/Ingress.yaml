@@ -141,6 +141,9 @@ spec:
                   {{ end }}
 
                 gateway:
+                  {{ if hasKey .values.gateway.address "ipv4" }}
+                  publicIP: '{{ .values.gateway.address.ipv4 }}'
+                  {{ end }}
                   service:
                     annotations:
                       {{ if hasKey .values.gateway.address "ipv4" }}

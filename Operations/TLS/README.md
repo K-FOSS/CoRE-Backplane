@@ -30,6 +30,30 @@ documents why `--dns01-recursive-nameservers-only` is required to prevent the
 controller from falling back to cluster-local recursive DNS. This does not
 change Kubernetes API or Vault service discovery, which still uses cluster DNS.
 
+## Public IP certificate issuance
+
+The dedicated [`letsencrypt-ip-shortlived` ClusterIssuer](templates/IPIssuer.yaml)
+uses Let's Encrypt's [`shortlived` profile](https://letsencrypt.org/docs/profiles/),
+which permits IP address identifiers and issues certificates valid for 160 hours.
+It uses cert-manager's [Gateway API HTTP-01 solver](https://cert-manager.io/docs/configuration/acme/http01/#configuring-the-http-01-gateway-api-solver),
+with a temporary `HTTPRoute` attached to the `http` listener of
+`core-prod/main-gw`. The [Ingress stack](../../Network/Ingress/README.md)
+owns that Gateway. The solver's Service is `ClusterIP`; Envoy routes public
+port 80 challenge requests to it. Gateway API support is explicitly enabled
+in the [controller values](values.yaml). The existing `kjdev-cluster` issuer
+continues to use DNS-01 for domain certificates.
+
+The issuer is installed in both selected clusters. Only the DC1 Ingress
+ApplicationSet currently supplies a fixed public IPv4 address, so only DC1
+creates an IP Certificate. Issuance requires that address to reach the
+Gateway on public port 80, including from cert-manager's self-check. The ACME
+account key remains in cert-manager's Secret; the issued private key remains
+in the Certificate's namespace. A changing public IP requires updating the
+ApplicationSet value and reissuing the Certificate before the old address is
+released. Removing the Certificate removes its owned Secret because
+`enableCertificateOwnerRef` is enabled; confirm the Gateway no longer
+references it before removal.
+
 ## Dependencies
 
 - The Cilium global Service `core-vault-prod.core-prod.svc.cluster.local` for
