@@ -20,12 +20,12 @@ spec:
 
   mergeGateways: false
 
-  routingType: Service
+  routingType: {{ .Values.envoyProxy.routingType | squote }}
 
   provider:
     kubernetes:
       envoyDeployment:
-        replicas: 3
+        replicas: {{ .Values.envoyProxy.replicas }}
         container:
           resources:
             limits:
@@ -54,7 +54,7 @@ spec:
         maxUnavailable: 25%
 
       envoyService:
-        externalTrafficPolicy: Local
+        externalTrafficPolicy: {{ .Values.envoyProxy.externalTrafficPolicy | squote }}
         type: LoadBalancer
         {{- if .Values.envoyProxy.service.loadBalancerClass }}
         loadBalancerClass: {{ .Values.envoyProxy.service.loadBalancerClass | quote }}

@@ -32,6 +32,7 @@ spec:
                       initialStreamWindowSize: 8388608
                       perConnectionBufferLimitBytes: 16777216
                     envoyProxy:
+                      replicas: 3
                       service:
                         loadBalancerClass: ''
                         annotations: {}
@@ -65,6 +66,7 @@ spec:
                       initialStreamWindowSize: 1048576
                       perConnectionBufferLimitBytes: 2097152
                     envoyProxy:
+                      replicas: 6
                       service:
                         loadBalancerClass: 'kube-vip.io/kube-vip-class'
                         annotations:
@@ -165,6 +167,7 @@ spec:
                       {{ end }}
 
                 envoyProxy:
+                  replicas: {{ .values.envoyProxy.replicas }}
                   service:
                     loadBalancerClass: {{ .values.envoyProxy.service.loadBalancerClass | squote }}
                     annotations:
