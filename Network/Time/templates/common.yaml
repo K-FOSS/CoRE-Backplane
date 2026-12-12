@@ -76,6 +76,7 @@ controllers:
     strategy: 'Recreate'
     annotations:
       argocd.argoproj.io/sync-wave: '1'
+      secret.reloader.stakater.com/reload: {{ .Values.nts.secretName | squote }}
     pod:
       automountServiceAccountToken: false
       securityContext:
@@ -162,6 +163,9 @@ controllers:
     strategy: 'RollingUpdate'
     annotations:
       argocd.argoproj.io/sync-wave: '3'
+{{- if .Values.nts.enabled }}
+      secret.reloader.stakater.com/reload: {{ .Values.nts.secretName | squote }}
+{{- end }}
     podDisruptionBudget:
 {{ toYaml .Values.chrony.podDisruptionBudget | nindent 6 }}
     statefulset:
