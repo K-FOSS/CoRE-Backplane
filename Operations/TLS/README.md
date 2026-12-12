@@ -21,7 +21,9 @@ The cert-manager controller and webhook run with two replicas, a rolling
 update strategy that keeps one replica available, and a PodDisruptionBudget.
 The controller remains leader-elected, so this protects the API and certificate
 reconciliation paths during an upgrade without creating competing active
-controllers.
+controllers. The cert-manager controller, webhook, cainjector, and trust-manager
+Deployments each retain three old ReplicaSets for rollout rollback, configured
+through the pinned charts' revision history values in [values.yaml](values.yaml).
 
 ACME propagation checks use only Cloudflare `1.1.1.1`/`1.0.0.1` and Quad9
 `9.9.9.9` on port 53 for DNS-01 and HTTP-01. The
