@@ -63,6 +63,7 @@ data:
       {{- end }}
       forward_zones:
         {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
+        {{- $k8gbNameserver := printf "%s.k8gb.svc.%s" $k8gbServiceName .Values.cluster.kubernetesDomain }}
         {{- range .Values.dnsdist.recursor.privateReverseZones }}
         - zone: {{ . | quote }}
           forwarders:
@@ -72,6 +73,11 @@ data:
         - zone: {{ . | quote }}
           forwarders:
             - {{ $tenantNameserver | quote }}
+        {{- end }}
+        {{- range .Values.dnsdist.recursor.k8gbForwardZones }}
+        - zone: {{ . | quote }}
+          forwarders:
+            - {{ $k8gbNameserver | quote }}
         {{- end }}
 
     recordcache:
