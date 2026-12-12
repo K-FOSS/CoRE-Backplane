@@ -98,6 +98,14 @@ data:
         {{- toYaml . | nindent 8 }}
       {{- end }}
 
+    logging:
+      quiet: true
+      trace: 'no'
+      protobuf_servers: []
+      outgoing_protobuf_servers: []
+      dnstap_framestream_servers: []
+      opentelemetry_trace_conditions: []
+
     ecs:
       add_for:
         {{- toYaml .Values.dnsdist.ecs.addFor | nindent 8 }}
@@ -157,7 +165,9 @@ data:
 
       local records = dq:getRecords()
       local matched = false
-      local k8gbAnswer = false
+      local queryName = string.lower(dq.qname:toString())
+      local k8gbAnswer = queryName == 'gslb.mylogin.space.' or
+        string.sub(queryName, -string.len('.gslb.mylogin.space.')) == '.gslb.mylogin.space.'
       local originalAddresses = {}
 
       for _, record in pairs(records) do
@@ -180,18 +190,6 @@ data:
 
       if not matched then
         return false
-      end
-
-      if k8gbAnswer then
-        pdnslog(
-          'Rewriting K8GB A answer for ' ..
-          dq.qname:toString() ..
-          ' from ' ..
-          table.concat(originalAddresses, ', ') ..
-          ' to ' ..
-          cnameFilterAddress,
-          pdns.loglevels.Info
-        )
       end
 
       local retained = {}
@@ -590,6 +588,54 @@ data:
         {{- end }}
 
         {{- if $tenantK8GB.zones }}
+          {{- if and .Values.dnsdist.recursive.enabled .Values.dnsdist.cnameFilter.enabled .Values.dnsdist.cnameFilter.sourceNetworks }}
+        -- Local clients must pass through Recursor for the GSLB answer rewrite.
+        newRuleAction(
+          AndRule({
+            QNameSuffixRule({
+              {{- range $tenantK8GB.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }),
+            NetmaskGroupRule({
+              {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
+              {{ . | quote }},
+              {{- end }}
+            })
+          }),
+          SetECSOverrideAction(true)
+        ),
+        newRuleAction(
+          AndRule({
+            QNameSuffixRule({
+              {{- range $tenantK8GB.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }),
+            NetmaskGroupRule({
+              {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
+              {{ . | quote }},
+              {{- end }}
+            })
+          }),
+          SetECSPrefixLengthAction(32, 128)
+        ),
+        newRuleAction(
+          AndRule({
+            QNameSuffixRule({
+              {{- range $tenantK8GB.zones }}
+              {{ printf "%s." (trimSuffix "." .) | quote }},
+              {{- end }}
+            }),
+            NetmaskGroupRule({
+              {{- range .Values.dnsdist.cnameFilter.sourceNetworks }}
+              {{ . | quote }},
+              {{- end }}
+            })
+          }),
+          PoolAction('recursive')
+        ),
+          {{- end }}
         -- Route delegated global service discovery zones to K8GB.
         -- These rules take precedence over parent authoritative zones.
 

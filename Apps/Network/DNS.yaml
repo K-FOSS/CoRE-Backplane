@@ -50,6 +50,7 @@ spec:
                       ipv4: '10.0.0.40'
                       serviceGroup: ''
                       serviceType: 'LoadBalancer'
+                      externalTrafficPolicy: 'Local'
                     dnsdistRecursiveNetworks:
                       - '0.0.0.0/0'
                       - '::/0'
@@ -104,6 +105,7 @@ spec:
                       ipv4: '66.165.222.105'
                       serviceGroup: 'anycast'
                       serviceType: 'LoadBalancer'
+                      externalTrafficPolicy: 'Cluster'
                     dnsdistRecursiveNetworks:
                       - '0.0.0.0/0'
                       - '::/0'
@@ -294,6 +296,7 @@ spec:
                     {{ end }}
                   service:
                     type: '{{ .values.nameserver.serviceType }}'
+                    externalTrafficPolicy: '{{ .values.nameserver.externalTrafficPolicy }}'
                     loadBalancerClass: '{{ .values.nameserver.loadBalancerClass }}'
                     annotations:
                       external-dns.kubernetes.io/hostname: '{{ .values.nameserver.domain }}'
