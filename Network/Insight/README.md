@@ -402,7 +402,7 @@ the verified cache. The runtime mounts the KAR into `deploy`, enables
 `org.opennms.timeseries.strategy=integration`.
 
 Writes go to the cluster-local central Alloy Service at
-`core-home1-talos-prod-collectors-alloy.core-prod` on port `9090`. Alloy's
+`core-collectors-alloy.core-prod` on port `9090`. Alloy's
 [`prometheus.receive_http`](https://grafana.com/docs/alloy/latest/reference/components/prometheus/prometheus.receive_http/)
 receiver forwards samples through the existing Mimir remote-write component,
 which adds `cluster=core-home1-talos-prod` and the site `dc` label. OpenNMS
@@ -604,6 +604,26 @@ rejection of spoofed headers through any non-Gateway path, break-glass local
 login, node provisioning, the configured ICMP and SNMP polling mechanisms,
 alarm generation, Mimir-backed graphing, and restart persistence. Pod readiness
 alone does not validate the monitoring workflow.
+
+### Recovering a stale changelog lock
+
+Horizon uses both `databasechangeloglock` and `cm_databasechangeloglock` in its
+`opennms-insight` PostgreSQL database. A stale lock in either table prevents
+startup; checking only the first table can miss the blocker. Read both rows
+from the current `psql-home1-yvr` leader and compare the `lockedby` pod identity
+and `lockgranted` time with current pods and migration activity. The lock holder
+address may have been reused by another pod, so its current owner alone does
+not prove the original process still exists.
+
+If the recorded OpenNMS process is gone and no schema migration is active,
+release only the stale row with a transaction that matches its table, `id`,
+`lockedby`, and `lockgranted` values. Require exactly one updated row before
+committing; otherwise roll back and investigate again. This is a one-time
+database recovery action, not an Argo CD sync or a recurring chart job.
+Liquibase documents the [changelog lock table](https://docs.liquibase.com/community/user-guide-5-0-5/what-is-the-database-changelog-lock-table)
+and its [lock release operation](https://docs.liquibase.com/community/reference-guide-5-0-5/database-inspection-change-tracking-and-utility-commands/release-locks).
+After release, confirm both lock rows are clear, the StatefulSet becomes Ready
+without another restart, and the Horizon and Minion workflows above succeed.
 
 Rollback through Git and Argo CD. The ApplicationSet preserves resources on
 deletion, PVCs retain local configuration and RRD data, the User composition
