@@ -1007,6 +1007,7 @@ spec:
                   nodeIP: {{ regexReplaceAll "(.*)/[1-3][0-9]"  (index (index .observed.composite.resource.spec.networks 0).addresses 0) "${1}" }}
                   oidcExpected: {{ $oidcExpected }}
                   loggingDestinations: {{ $loggingDestinations | toJson }}
+                  useResolverConfig: {{ if and .observed.composite.resource.spec.networking .observed.composite.resource.spec.networking.dns .observed.composite.resource.spec.networking.dns.servers }}true{{ else }}false{{ end }}
                 module: | # hcl
             {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.kubelet .observed.composite.resource.spec.overrides.kubelet.config }}
                   # Reinitialize the Talos provider after the v1.14 kubelet migration.
@@ -1039,6 +1040,11 @@ spec:
                   variable "loggingDestinations" {
                     description = "Talos log destinations inherited from the cluster and extended by this node"
                     type        = any
+                  }
+
+                  variable "useResolverConfig" {
+                    description = "Whether this node emits a ResolverConfig document"
+                    type        = bool
                   }
 
             {{- if $oidcExpected }}
@@ -1126,9 +1132,25 @@ spec:
                     talos-config-document = yamldecode(local.talos-config-documents[0])
                     legacy-machine-config = try(local.talos-config-document.machine, {})
                     legacy-cluster-config = try(local.talos-config-document.cluster, {})
-                    talos-config-without-legacy-apiserver = join("\n---", concat([
+                    legacy-kernel-modules = try(local.legacy-machine-config.kernel.modules, [])
+                    legacy-runtime-overrides = try(local.legacy-machine-config.baseRuntimeSpecOverrides, {})
+                    talos-config-without-legacy-fields = join("\n---", concat([
                       yamlencode(merge(
-                        { for key, value in local.talos-config-document : key => value if key != "cluster" },
+                        { for key, value in local.talos-config-document : key => value if key != "cluster" && key != "machine" },
+                        try(local.talos-config-document.machine, null) == null ? {} : {
+                          machine = merge(
+                            {
+                              for key, value in local.legacy-machine-config : key => value
+                              if !contains(["features", "kubelet", "nodeLabels", "nodeAnnotations", "nodeTaints", "sysctls", "sysfs", "kernel", "baseRuntimeSpecOverrides"], key)
+                            },
+                            try(local.legacy-machine-config.features, null) == null ? {} : {
+                              features = {
+                                for key, value in local.legacy-machine-config.features : key => value
+                                if key != "kubePrism" && (!var.useResolverConfig || key != "hostDNS")
+                              }
+                            }
+                          )
+                        },
                         try(local.talos-config-document.cluster, null) == null ? {} : {
                           cluster = {
                             for key, value in local.legacy-cluster-config : key => value if key != "apiServer"
@@ -1302,7 +1324,7 @@ spec:
                       port       = 7445
                     })
 
-                    kernel-module-conf = join("\n---\n", [
+                    kernel-module-conf = join("\n---\n", concat([
                       yamlencode({
                         apiVersion = "v1alpha1"
                         kind       = "KernelModuleConfig"
@@ -1318,7 +1340,25 @@ spec:
                         kind       = "KernelModuleConfig"
                         name       = "{{ .name }}"
                       }){{- end }}
-                    ])
+                    ], [
+                      for module in local.legacy-kernel-modules : yamlencode(merge({
+                        apiVersion = "v1alpha1"
+                        kind       = "KernelModuleConfig"
+                      }, module))
+                    ]))
+
+                    cri-runtime-spec-conf = yamlencode({
+                      apiVersion = "v1alpha1"
+                      kind       = "CRIBaseRuntimeSpecConfig"
+                      overrides = merge(local.legacy-runtime-overrides, {
+                        process = merge(try(local.legacy-runtime-overrides.process, {}), {
+                          rlimits = [
+                            { type = "RLIMIT_NOFILE", soft = 1048576, hard = 1048576 },
+                            { type = "RLIMIT_MEMLOCK", soft = 17179869184, hard = 17179869184 }
+                          ]
+                        })
+                      })
+                    })
 
                     legacy-kubelet-cleanup = <<-EOT
                       machine:
@@ -1329,6 +1369,13 @@ spec:
                         nodeAnnotations:
                           $patch: delete
                         nodeTaints:
+                          $patch: delete
+                        features:
+                          kubePrism:
+                            $patch: delete
+                        kernel:
+                          $patch: delete
+                        baseRuntimeSpecOverrides:
                           $patch: delete
                       cluster:
                         allowSchedulingOnControlPlanes:
@@ -1695,7 +1742,7 @@ spec:
                       graceful = false
                       reboot   = false
                     }
-                    machine_configuration_input = local.use_kube_apiserver_document ? local.talos-config-without-legacy-apiserver : var.talosConfig
+                    machine_configuration_input = local.use_kube_apiserver_document ? local.talos-config-without-legacy-fields : var.talosConfig
                     node = var.nodeIP
                     endpoint = var.nodeIP
                     config_patches = compact([
@@ -1768,29 +1815,18 @@ spec:
                             }
                           }
                         {{ else }}{}{{ end }})
-                        machine = merge({
+                        machine = merge(local.use_v1_14_kernel_param_documents ? {} : {
+                          sysctls = local.sysctl-params
+                          sysfs   = local.sysfs-params
+                        }, local.use_v1_14_kubelet_documents ? {} : {
                           baseRuntimeSpecOverrides = {
                             process = {
                               rlimits = [
-                                {
-                                  type = "RLIMIT_NOFILE"
-                                  soft = 1048576
-                                  hard = 1048576
-                                },
-                                {
-                                  type = "RLIMIT_MEMLOCK"
-                                  soft = 17179869184
-                                  hard = 17179869184
-                                }
+                                { type = "RLIMIT_NOFILE", soft = 1048576, hard = 1048576 },
+                                { type = "RLIMIT_MEMLOCK", soft = 17179869184, hard = 17179869184 }
                               ]
                             }
                           }
-                        }, local.use_v1_14_kernel_param_documents ? {} : {
-                          sysctls = local.sysctl-params
-                          sysfs   = local.sysfs-params
-                        }, local.use_v1_14_kubelet_documents ? {
-                          kubelet = null
-                        } : {}, local.use_v1_14_kubelet_documents ? {} : {
                           kubelet = {
                             image = "ghcr.io/siderolabs/kubelet:{{ $clusterK8sVersion }}"
 
@@ -1887,9 +1923,11 @@ spec:
                         })
                       }),
                       local.use_v1_14_kubelet_documents ? local.legacy-kubelet-cleanup : "",
+                      local.use_v1_14_kubelet_documents && var.useResolverConfig ? yamlencode({ machine = { features = { hostDNS = { "$patch" = "delete" } } } }) : "",
                       local.use_v1_14_kubelet_documents ? local.kubelet-conf : "",
                       local.use_v1_14_kubelet_documents ? local.kube-prism-conf : "",
                       local.use_v1_14_kubelet_documents ? local.kernel-module-conf : "",
+                      local.use_v1_14_kubelet_documents ? local.cri-runtime-spec-conf : "",
                       local.use_v1_14_kernel_param_documents ? local.legacy-kernel-param-cleanup : "",
                       local.use_v1_14_kernel_param_documents ? local.sysctl-conf : "",
                       local.use_v1_14_kernel_param_documents ? local.sysfs-conf : "",
