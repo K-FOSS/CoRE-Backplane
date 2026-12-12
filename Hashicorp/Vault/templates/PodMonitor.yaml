@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}-vault
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: 'vault'
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+      component: 'server'
+  podMetricsEndpoints:
+    - port: 'metrics'
+      path: '/v1/sys/metrics'
+      params:
+        format:
+          - 'prometheus'
+      interval: '30s'
+      scrapeTimeout: '10s'
