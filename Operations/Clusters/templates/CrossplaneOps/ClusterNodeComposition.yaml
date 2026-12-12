@@ -999,6 +999,15 @@ spec:
                 {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.logging .observed.composite.resource.spec.overrides.logging.destinations }}
                 {{ $loggingDestinations = concat $loggingDestinations .observed.composite.resource.spec.overrides.logging.destinations }}
                 {{- end }}
+                {{ $resolverNameservers := list }}
+                {{- if and .observed.composite.resource.spec.networking .observed.composite.resource.spec.networking.dns .observed.composite.resource.spec.networking.dns.servers }}
+                {{ $resolverNameservers = .observed.composite.resource.spec.networking.dns.servers }}
+                {{- else }}
+                {{- range .observed.composite.resource.spec.networks }}
+                {{ $resolverNameservers = concat $resolverNameservers (default (list) .dns) }}
+                {{- end }}
+                {{- end }}
+                {{ $resolverNameservers = uniq $resolverNameservers }}
                 varmap:
                   talosConfig: |
             {{ indent 8 $talosHardware.status.atProvider.manifest.spec.userData }}
@@ -1007,7 +1016,6 @@ spec:
                   nodeIP: {{ regexReplaceAll "(.*)/[1-3][0-9]"  (index (index .observed.composite.resource.spec.networks 0).addresses 0) "${1}" }}
                   oidcExpected: {{ $oidcExpected }}
                   loggingDestinations: {{ $loggingDestinations | toJson }}
-                  useResolverConfig: {{ if and .observed.composite.resource.spec.networking .observed.composite.resource.spec.networking.dns .observed.composite.resource.spec.networking.dns.servers }}true{{ else }}false{{ end }}
                 module: | # hcl
             {{- if and .observed.composite.resource.spec.overrides .observed.composite.resource.spec.overrides.kubelet .observed.composite.resource.spec.overrides.kubelet.config }}
                   # Reinitialize the Talos provider after the v1.14 kubelet migration.
@@ -1040,11 +1048,6 @@ spec:
                   variable "loggingDestinations" {
                     description = "Talos log destinations inherited from the cluster and extended by this node"
                     type        = any
-                  }
-
-                  variable "useResolverConfig" {
-                    description = "Whether this node emits a ResolverConfig document"
-                    type        = bool
                   }
 
             {{- if $oidcExpected }}
@@ -1146,7 +1149,7 @@ spec:
                             try(local.legacy-machine-config.features, null) == null ? {} : {
                               features = {
                                 for key, value in local.legacy-machine-config.features : key => value
-                                if key != "kubePrism" && (!var.useResolverConfig || key != "hostDNS")
+                                if key != "kubePrism" && key != "hostDNS"
                               }
                             }
                           )
@@ -1532,21 +1535,21 @@ spec:
                     EOT
                     {{- end }}
 
-                    {{- if and $.observed.composite.resource.spec.networking $.observed.composite.resource.spec.networking.dns $.observed.composite.resource.spec.networking.dns.servers }}
                     dns-conf = <<-EOT
                       apiVersion: v1alpha1
                       kind: ResolverConfig
+                      {{- if $resolverNameservers }}
                       nameservers:
-                        {{- range $dnsIndex, $dnsServer := $.observed.composite.resource.spec.networking.dns.servers }}
-                        - address: {{ $dnsServer }}
+                        {{- range $dnsServer := $resolverNameservers }}
+                        - address: {{ $dnsServer | squote }}
                         {{- end }}
+                      {{- end }}
                       hostDNS:
                         enabled: false
                         forwardKubeDNSToHost: false
                       searchDomains:
                         disableDefault: true
                     EOT
-                    {{- end }}
 
                     {{- $newNetworkUsed := false }}
                     network-conf = <<-EOT
@@ -1923,7 +1926,7 @@ spec:
                         })
                       }),
                       local.use_v1_14_kubelet_documents ? local.legacy-kubelet-cleanup : "",
-                      local.use_v1_14_kubelet_documents && var.useResolverConfig ? yamlencode({ machine = { features = { hostDNS = { "$patch" = "delete" } } } }) : "",
+                      local.use_multidoc_config ? yamlencode({ machine = { features = { hostDNS = { "$patch" = "delete" } } } }) : "",
                       local.use_v1_14_kubelet_documents ? local.kubelet-conf : "",
                       local.use_v1_14_kubelet_documents ? local.kube-prism-conf : "",
                       local.use_v1_14_kubelet_documents ? local.kernel-module-conf : "",
@@ -1952,9 +1955,7 @@ spec:
                       {{- if $talosBGPUsed }}
                       local.installed_talos_is_1_14_or_newer ? local.talos-bgp-conf : "",
                       {{- end }}
-                      {{- if and $.observed.composite.resource.spec.networking $.observed.composite.resource.spec.networking.dns $.observed.composite.resource.spec.networking.dns.servers }}
-                      local.dns-conf,
-                      {{- end }}
+                      local.use_multidoc_config ? local.dns-conf : "",
                       {{- if eq $nicConfUsed true }}
                       local.nic-conf,
                       {{- end }}
