@@ -90,8 +90,10 @@ spec:
       }
 
       resource "authentik_provider_proxy" "forward-auth" {
-        name               = "ArgoCD Forward Auth"
+        name               = "argocd-{{ .Values.cluster.name }}"
         external_host      = "https://argocd.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.{{ .Values.domain }}"
+        access_token_validity = "hours=8"
+        refresh_token_validity = "days=3"
         authorization_flow = data.authentik_flow.default-authorization-flow.id
         invalidation_flow  = data.authentik_flow.default-provider-invalidation-flow.id
         mode               = "forward_single"
