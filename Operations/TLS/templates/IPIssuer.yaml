@@ -10,6 +10,14 @@ spec:
     profile: 'shortlived'
     server: 'https://acme-v02.api.letsencrypt.org/directory'
     solvers:
+      - selector:
+          dnsZones:
+            - 'syncmy.date'
+        dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              key: 'Token'
+              name: 'cf-token'
       - http01:
           gatewayHTTPRoute:
             parentRefs:

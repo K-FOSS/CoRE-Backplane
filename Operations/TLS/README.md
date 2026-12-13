@@ -45,6 +45,15 @@ port 80 challenge requests to it. Gateway API support is explicitly enabled
 in the [controller values](values.yaml). The existing `kjdev-cluster` issuer
 continues to use DNS-01 for domain certificates.
 
+The short-lived issuer also selects Cloudflare DNS-01 for `syncmy.date`, using
+the existing `cf-token` Secret, so the Ingress certificate can include that
+DNS name with both Gateway IP addresses. The wildcard
+`syncmydate-default-certificates` Certificate remains on `kjdev-cluster` as a
+separate Gateway certificate; [Network/Time](../../Network/Time/README.md)
+uses the merged short-lived IP certificate for Chrony NTS. The [cert-manager ACME solver
+selectors](https://cert-manager.io/docs/configuration/acme/#adding-multiple-solver-types)
+choose DNS-01 for the domain and Gateway HTTP-01 for the IP identifiers.
+
 The issuer is installed in both selected clusters. Only the DC1 Ingress
 ApplicationSet currently supplies a fixed public IPv4 address, so only DC1
 creates an IP Certificate. Issuance requires that address to reach the
