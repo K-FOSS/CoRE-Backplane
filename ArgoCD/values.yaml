@@ -379,13 +379,33 @@ argo-cd:
         - matches:
             - path:
                 type: PathPrefix
-                value: /
-          # Log following and other UI watches are long-lived streaming
-          # requests. Disable route deadlines so Envoy does not terminate a
-          # stream and cause the UI to reconnect and replay recent entries.
+                value: '/api/v1/stream'
+          # Application watches use server-sent events and can remain open.
           timeouts:
             request: '0s'
             backendRequest: '0s'
+
+        - matches:
+            - path:
+                type: PathPrefix
+                value: '/api/v1/applications/'
+              queryParams:
+                - type: Exact
+                  name: follow
+                  value: 'true'
+          # Followed application logs are also long-lived server-sent events.
+          timeouts:
+            request: '0s'
+            backendRequest: '0s'
+
+        - matches:
+            - path:
+                type: PathPrefix
+                value: /
+          # Keep a finite deadline on ordinary UI and API requests.
+          timeouts:
+            request: '300s'
+            backendRequest: '300s'
 
     grpcroute:
       # Gateway API rejects GRPCRoute and HTTPRoute resources with overlapping
