@@ -21,6 +21,9 @@ currently emits `ns4.resolvemy.host` at DC1 address `66.165.222.100` and
 its public DNS target is supplied through the YVR ExternalDNS target annotation,
 not through KubeVIP, UPnP, or PureLB. DC1 remains the LoadBalancer site using
 the assigned PureLB address `66.165.222.100` and service group `anycast`.
+The public A/CNAME records emitted from the nameserver Service request a
+900-second TTL through ExternalDNS's
+[`external-dns.kubernetes.io/ttl` annotation](https://kubernetes-sigs.github.io/external-dns/latest/docs/annotations/annotations/).
 Confirm the live DNS target and external reachability before relying on either
 site for delegation.
 The current values do not emit the other two names, so verify their live
@@ -70,7 +73,8 @@ The chart renders:
   also runs the same pinned image as a local API sidecar. That sidecar connects
   to the authoritative database and binds its API and DNS listener to pod
   localhost only. Its two-line `pdns.conf` includes the API-key settings from
-  the mounted ExternalSecret; the authoritative pod's API is disabled.
+  the mounted ExternalSecret. The public authoritative pods retain a read-only
+  database role and no API listener.
   The owning ApplicationSet injects the PowerDNS image repository, release, and
   manifest digest; the chart does not carry that site-specific image pin.
   Both PowerDNS processes use the shared `powerdns.defaultSoaContent` value
@@ -79,6 +83,8 @@ The chart renders:
   producing the `bots@<zone>` contact. This default affects newly created zones
   only; it does not rewrite existing SOA records. See the upstream
   [`default-soa-content` setting](https://doc.powerdns.com/authoritative/settings.html#default-soa-content).
+  PowerDNS also uses a 900-second fallback TTL for records without an explicit
+  TTL through its [`default-ttl` setting](https://doc.powerdns.com/authoritative/settings.html#default-ttl).
 - [PowerDNS-Admin 2026.08.1](https://github.com/PowerDNS-Admin/PowerDNS-Admin/tree/v2026.08.1)
   provides forward and reverse zone management against this PowerDNS API. Its
   [official multi-architecture image](https://hub.docker.com/r/powerdnsadmin/pda-legacy/tags)
@@ -155,7 +161,7 @@ The dashboard ConfigMap is owned by this stack and imported by the shared
 Argo CD renders Helm and creates the resources in the target cluster. External
 Secrets must populate the referenced Kubernetes Secrets before PowerDNS and
 PowerDNS-Admin can become ready. PowerDNS connects to the
-[cluster-local Pgpool `psql` Service](../../Databases/PSQL/README.md) using the
+[cluster-local PostgreSQL `psql-main` Service](../../Databases/PSQL/README.md) using the
 FQDN injected by the ApplicationSet; its database credentials remain
 secret-backed. PowerDNS-Admin uses `http://127.0.0.1:8081` to reach its local
 PowerDNS sidecar; no Kubernetes Service exposes this API. The
@@ -270,8 +276,10 @@ and [PowerDNS-Admin](https://github.com/PowerDNS-Admin/PowerDNS-Admin/tree/v2026
 PowerDNS primary and secondary operation, NOTIFY forwarding, RFC 2136 DNS
 UPDATE, and DNS UPDATE forwarding are disabled on both PowerDNS processes.
 The sidecar's authenticated REST API remains enabled on loopback for
-PowerDNS-Admin, which performs record changes directly through the PostgreSQL
-backend. The public server does not initiate transfers or NOTIFY peers. Any
+PowerDNS-Admin. The public authoritative process keeps its API disabled and
+its database identity read-only. Network/Base has a separate loopback API
+sidecar and writable table identity for ExternalDNS. Neither server initiates
+transfers or NOTIFY peers. Any
 secondary provider must refresh from SOA timers instead; the default SOA
 refresh is 300 seconds. See upstream documentation for
 [primary/secondary modes](https://doc.powerdns.com/authoritative/modes-of-operation.html#primary-operation),
@@ -359,12 +367,11 @@ creates them with the new immutable selectors while preserving the Services,
 ConfigMap, routes, and credentials. Confirm both replacements are ready before
 continuing with the DNS checks above.
 
-Both the authoritative server and the PowerDNS-Admin API sidecar set packet,
-positive backend-query, negative backend-query, DNSSEC-key, zone-list, and
-zone-metadata cache TTLs to zero. This makes changes visible without waiting
-for an in-memory cache to expire, at the cost of querying PostgreSQL for each
-authoritative request. PowerDNS documents these cache controls in its
-[authoritative settings](https://doc.powerdns.com/authoritative/settings.html)
+The main authoritative server caches complete and successful backend responses
+for 60 seconds, DNSSEC keys for 300 seconds, and zone and metadata lists for
+60 seconds. Its negative backend-query cache remains disabled. The PowerDNS-Admin
+API sidecar retains zero caches so administration sees database changes at once.
+PowerDNS documents these controls in its [authoritative settings](https://doc.powerdns.com/authoritative/settings.html)
 and [performance guide](https://doc.powerdns.com/authoritative/performance.html).
 
 The upgrade from 4.9.14 to 5.1.7 follows the
