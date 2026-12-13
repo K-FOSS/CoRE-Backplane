@@ -4,7 +4,7 @@ This directory installs the Argo CD control plane used to reconcile CoRE
 Backplane. The [`core-argocd` ApplicationSet](../Apps/Infra/ArgoCD/ArogCDProd.yaml)
 owns the deployment, and the [repository overview](../README.md) describes the
 parent platform. The upstream
-[Argo CD Helm chart](https://github.com/argoproj/argo-helm/tree/main/charts/argo-cd)
+[Argo CD Helm chart 10.20.0](https://github.com/argoproj/argo-helm/tree/argo-cd-10.20.0/charts/argo-cd)
 and [CAPI-to-Argo cluster operator](https://github.com/dntosas/capi2argo-cluster-operator)
 are combined with local Gateway API and External Secrets resources, Authentik
 OIDC provisioning, and a Kustomize patch that adds the Lovely configuration
