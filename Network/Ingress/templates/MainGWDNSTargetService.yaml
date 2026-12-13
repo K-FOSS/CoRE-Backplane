@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: 'main-gw-dns-target'
+  namespace: 'kube-system'
+  labels:
+    app.kubernetes.io/name: 'main-gw-dns-target'
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  type: 'ClusterIP'
+  ports:
+    - name: 'http'
+      port: 80
+      targetPort: 10080
+      protocol: 'TCP'
+    - name: 'https'
+      port: 443
+      targetPort: 10443
+      protocol: 'TCP'
+    - name: 'https-udp'
+      port: 443
+      targetPort: 10443
+      protocol: 'UDP'
+  selector:
+    app.kubernetes.io/component: 'proxy'
+    app.kubernetes.io/managed-by: 'envoy-gateway'
+    app.kubernetes.io/name: 'envoy'
+    gateway.envoyproxy.io/owning-gateway-name: 'main-gw'
+    gateway.envoyproxy.io/owning-gateway-namespace: 'core-prod'
