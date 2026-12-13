@@ -121,7 +121,7 @@ spec:
                 garage:
                   enabled: {{ .values.tempoGarageEnabled }}
                   clusterName: '{{ if eq .values.region "yvr" }}observability-garage-yxl-credentials{{ else }}observability-garage{{ end }}'
-                  endpoint: '{{ if eq .values.region "yvr" }}http://observability-garage.core-prod.svc.{{ .values.clusterDomain }}:3900{{ else }}https://observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443{{ end }}'
+                  endpoint: 'https://observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443'
                   createBuckets: {{ if eq .values.region "yvr" }}false{{ else }}true{{ end }}
                   bucket: 'tempo-traces'
 
@@ -147,7 +147,7 @@ spec:
                       - '-config.expand-env=true'
                     extraEnv:
                       - name: 'S3_ENDPOINT'
-                        value: '{{ if eq .values.region "yvr" }}observability-garage.core-prod.svc.{{ .values.clusterDomain }}:3900{{ else }}observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443{{ end }}'
+                        value: 'observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443'
                       - name: 'S3_ACCESS_KEY'
                         valueFrom:
                           secretKeyRef:
@@ -307,7 +307,7 @@ spec:
                         secret_key: '$${S3_SECRET_ACCESS_KEY}'
                         bucket: 'tempo-traces'
                         region: '{{ if .values.tempoGarageEnabled }}garage{{ else }}us-east-1{{ end }}'
-                        insecure: {{ if eq .values.region "yvr" }}true{{ else }}false{{ end }}
+                        insecure: false
                         forcepathstyle: {{ .values.tempoGarageEnabled }}
 
             - name: 'LOVELY_KUSTOMIZE_MERGE'
