@@ -54,6 +54,8 @@ spec:
   storage:
     layoutPolicy: 'Manual'
     replicas: {{ int .Values.garage.storageReplicas }}
+    metadataSnapshotsDir: {{ .Values.garage.storage.metadataSnapshotsDir | squote }}
+    metadataAutoSnapshotInterval: {{ .Values.garage.storage.metadataAutoSnapshotInterval | squote }}
     metadata:
       size: {{ .Values.garage.metadataSize | quote }}
       storageClassName: {{ printf "garage-mimir-%s-metadata" .Values.region | squote }}
