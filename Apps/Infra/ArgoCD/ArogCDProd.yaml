@@ -97,7 +97,7 @@ spec:
                     resources:
                       requests:
                         cpu: '2'
-                        memory: 64Mi
+                        memory: '4Gi'
                       limits:
                         cpu: '4'
                         memory: 6Gi
@@ -266,6 +266,24 @@ spec:
                       - op: replace
                         path: /type
                         value: connection.crossplane.io/v1alpha1
+
+                  # The pinned upstream chart does not expose appProtocol for
+                  # its regular HTTP Service port. Preserve the WebSocket
+                  # upgrade hint on the backend port used by the HTTPRoute.
+                  - target:
+                      kind: Service
+                      name: argocd-server
+
+                    patch: |-
+                      apiVersion: v1
+                      kind: Service
+                      metadata:
+                        name: argocd-server
+                      spec:
+                        ports:
+                          - name: http
+                            port: 80
+                            appProtocol: 'kubernetes.io/ws'
 
       destination:
         server: '{{ .server }}'
