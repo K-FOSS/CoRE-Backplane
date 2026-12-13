@@ -125,8 +125,6 @@ spec:
                   region: '{{ .values.region }}'
                 dnsdist:
                   enabled: {{ .values.dnsdistEnabled }}
-                  answerRewrite:
-                    publicAddresses: {{ .values.dnsdistIngressAddresses | toJson }}
                   ipv6:
                     enabled: {{ .values.dnsdistIPv6Enabled | default false }}
                   replicas: {{ .values.dnsdistReplicas }}
@@ -216,6 +214,7 @@ spec:
                     cnameFilters: {{ .values.dnsdistTenantCnameFilters | default (list) | toJson }}
                     hostOverrides: {{ .values.dnsdistTenantHostOverrides | default (list) | toJson }}
                   answerRewrite:
+                    publicAddresses: {{ .values.dnsdistIngressAddresses | toJson }}
                     publicHostnames:
                       {{ if .values.dnsdistPublicHostname }}
                       - '{{ .values.dnsdistPublicHostname }}'
