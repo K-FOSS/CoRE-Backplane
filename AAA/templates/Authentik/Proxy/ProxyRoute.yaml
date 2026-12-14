@@ -4,6 +4,13 @@ kind: HTTPRoute
 metadata:
   name: authentik-outpost
 spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: {{ .Values.gateway.namespace }}
+      name: {{ .Values.gateway.name }}
+      sectionName: https-myloginspace
+
   rules:
     - matches:
         - path:
