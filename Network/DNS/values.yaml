@@ -68,7 +68,9 @@ dnsdist:
           - '222.165.66.in-addr.arpa.'
   k8gb:
     backend: ''
-    healthCheckName: 'resolvemy.host.'
+    # K8GB's local CoreDNS serves the GSLB zone apex SOA deterministically.
+    # resolvemy.host is outside that zone and returns REFUSED there.
+    healthCheckName: 'gslb.mylogin.space.'
     zones:
       - 'gslb.mylogin.space'
       - 'gslb.mylogin.social'
