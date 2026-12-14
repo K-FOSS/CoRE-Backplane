@@ -165,6 +165,7 @@ spec:
                 clusterName: '{{ .name }}'
                 environment: 'prod'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                podCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/pod-cidr-v4" }}'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
                 zone: '{{ index .metadata.labels "topology.kubernetes.io/zone" }}'
@@ -242,6 +243,8 @@ spec:
 
                   authentik:
                     log_level: warning
+                    listen:
+                      trusted_proxy_cidrs: '{{ .values.podCIDRv4 }}'
 
                   ldap:
                     enabled: {{ .values.authentik.ldap.enabled }}
