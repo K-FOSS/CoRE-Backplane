@@ -145,13 +145,14 @@ spec:
                 k8gb:
                   enabled: true
                   domain: 'gslb.mylogin.space'
-                  strategy: 'roundRobin'
+                  strategy: 'failover'
+                  primaryGeoTag: '{{ .values.datacenter }}'
                   dnsTtlSeconds: 30
 
                 garage:
                   enabled: {{ .values.lokiGarageEnabled }}
                   clusterName: '{{ if eq .values.region "yvr" }}observability-garage-yxl-credentials{{ else }}observability-garage{{ end }}'
-                  endpoint: '{{ if eq .values.region "yvr" }}http://observability-garage.core-prod.svc.{{ .values.clusterDomain }}:3900{{ else }}observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443{{ end }}'
+                  endpoint: 'observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443'
                   createBuckets: {{ if eq .values.region "yvr" }}false{{ else }}true{{ end }}
                 
                 loki:

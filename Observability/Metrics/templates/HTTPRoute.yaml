@@ -89,5 +89,8 @@ spec:
     name: {{ .Values.gateway.routeName }}-k8gb
   strategy:
     type: {{ .Values.k8gb.strategy | quote }}
+    {{ if eq .Values.k8gb.strategy "failover" }}
+    primaryGeoTag: {{ required "k8gb.primaryGeoTag is required for failover strategy" .Values.k8gb.primaryGeoTag | quote }}
+    {{ end }}
     dnsTtlSeconds: {{ .Values.k8gb.dnsTtlSeconds }}
 {{- end }}
