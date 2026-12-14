@@ -28,6 +28,9 @@ spec:
                         # renovate: datasource=github-releases depName=siderolabs/kubernetes
                         kubernetes: 'v1.36.8'
 
+                        # renovate: datasource=github-releases depName=siderolabs/talos
+                        talos: 'v1.14.8'
+
                 - name: 'core-dc1-talos-prod'
                   values:
                     cluster:
@@ -110,6 +113,9 @@ spec:
                 cluster:
                   versions:
                     kubernetes: {{ .values.cluster.versions.kubernetes }}
+                    {{ if hasKey .values.cluster.versions "talos" }}
+                    talos: {{ .values.cluster.versions.talos }}
+                    {{ end }}
 
                 cluster-api-operator:
                   image:
