@@ -321,11 +321,16 @@ data:
     -- Keep the K8GB Service backend current across DNS and Service changes.
     local function syncK8GBBackends(_, addresses)
       k8gbResolutionPending = false
+      -- DNS discovery can briefly return an empty set during Service or
+      -- resolver churn. Keep existing endpoints; active checks decide whether
+      -- they remain eligible, and a later non-empty result reconciles removals.
+      if #addresses == 0 then return end
       local desired = {}
       for _, address in ipairs(addresses) do
         local resolvedAddress = backendAddress(address)
         if resolvedAddress then desired['k8gb-pod-' .. resolvedAddress] = resolvedAddress end
       end
+      if next(desired) == nil then return end
       local current = {}
       for _, backend in ipairs(getServers()) do
         local name = backend:getName()
