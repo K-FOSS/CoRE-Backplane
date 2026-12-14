@@ -158,6 +158,7 @@ spec:
               values:
                 clusterName: '{{ .name }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                podCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/pod-cidr-v4" }}'
                 serviceCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/service-cidr-v4" }}'
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
                 domain: 'writemy.codes'
@@ -392,6 +393,10 @@ spec:
                         ACCESS_TOKEN_EXPIRATION_TIME: '43200'
                       webhook:
                         ALLOWED_HOST_LIST: '{{ if and .values.forgejo.enabled (or (eq .values.region "yvr") (eq .values.region "yxl")) }}external,{{ .values.serviceCIDRv4 }}{{ else }}external{{ end }}'
+                      {{ if .values.forgejo.enabled }}
+                      security:
+                        REVERSE_PROXY_TRUSTED_PROXIES: '{{ .values.podCIDRv4 }}'
+                      {{ end }}
                       database:
                         HOST_PRIMARY: 'psql-local.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.mylogin.space:5432'
                         HOST_REPLICA: ''
