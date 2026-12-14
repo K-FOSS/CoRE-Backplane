@@ -479,6 +479,10 @@ spec:
 
 
                     annotations:
+                      {{ with $xr.spec.networks.pod.ipv4 }}
+                      cluster.kubernetes.io/pod-cidr-v4: '{{ join "," . }}'
+                      take-along-annotation.capi-to-argocd.cluster.kubernetes.io/pod-cidr-v4: ''
+                      {{ end }}
                       cluster.kubernetes.io/service-cidr-v4: '{{ $serviceCIDRv4 }}'
                       cluster.kubernetes.io/kubernetes-dns: '{{ $serviceDNSv4 }}'
                       take-along-annotation.capi-to-argocd.cluster.kubernetes.io/service-cidr-v4: ''
