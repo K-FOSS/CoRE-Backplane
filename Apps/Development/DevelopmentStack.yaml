@@ -158,6 +158,7 @@ spec:
               values:
                 clusterName: '{{ .name }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                serviceCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/service-cidr-v4" }}'
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
                 domain: 'writemy.codes'
                 region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
@@ -389,6 +390,8 @@ spec:
                       oauth2:
                         # Forgejo access token lifetime in seconds (12 hours) for every OAuth client.
                         ACCESS_TOKEN_EXPIRATION_TIME: '43200'
+                      webhook:
+                        ALLOWED_HOST_LIST: '{{ if and .values.forgejo.enabled (or (eq .values.region "yvr") (eq .values.region "yxl")) }}external,{{ .values.serviceCIDRv4 }}{{ else }}external{{ end }}'
                       database:
                         HOST_PRIMARY: 'psql-local.{{ .values.clusterName }}.{{ .values.datacenter }}.{{ .values.region }}.mylogin.space:5432'
                         HOST_REPLICA: ''
