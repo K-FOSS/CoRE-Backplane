@@ -118,6 +118,19 @@ The Garage image is pinned to the Garage `v2.4.1` digest in
 storage and uses the replication factor to distribute object copies; see the
 [Garage configuration reference](https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/)
 and [Kubernetes deployment guide](https://garagehq.deuxfleurs.fr/documentation/cookbook/kubernetes/).
+The cluster takes Garage-managed metadata snapshots every six hours into the
+persistent metadata volume. The Garage Operator renders
+`storage.metadataAutoSnapshotInterval` and `storage.metadataSnapshotsDir` into
+Garage's configuration; see its [metadata snapshot and write durability
+settings](https://rajsinghtech.github.io/garage-operator/how-to/configuration/#metadata-snapshots-and-write-durability).
+These snapshots support recovery of a corrupted metadata database. For
+single-node corruption, Garage's [recovery procedure](https://garagehq.deuxfleurs.fr/documentation/operations/recovering/#replacement-scenario-3-corrupted-metadata)
+starts by stopping that node and replacing only its database file, then
+restarting it and running `garage repair -a --yes tables`. Keep the metadata
+volume and `node_key` intact to preserve the Garage identity, and retain the
+separate data volume. Do not delete either PVC as a shortcut: losing the
+metadata volume changes node identity and requires a reviewed layout
+replacement; losing the data volume discards that node's object blocks.
 The Garage operator API and its supported cluster fields are documented in the
 [GarageCluster reference](https://rajsinghtech.github.io/garage-operator/reference/api/garagecluster-v1beta2/).
 Bucket and key lifecycle behavior is covered by its
@@ -149,9 +162,8 @@ YXL Garage credential handle where required; this is an identity/bootstrap
 detail, not a second bucket set.
 
 Consumers select a local-preferred endpoint for latency and site survival:
-YXL normally uses the local TLS S3 Gateway, while YVR uses its local Garage
-listener or the local site route according to the rendered ApplicationSet
-values. Both endpoints address the federated bucket namespace. A local
+YXL and YVR use their local TLS S3 Gateway. Both endpoints address the
+federated bucket namespace. A local
 endpoint outage must fail over to the other site's routable Garage endpoint
 without changing bucket names, prefixes, tenant IDs, or credentials.
 
@@ -162,7 +174,8 @@ telemetry ingestion, processing, reads, and temporary working state local to
 the active site. Do not synchronously send a second copy of logs, metrics, or
 traces from the application rings across the WAN. Garage remains responsible
 for the durable cross-site copy; its replication, repair, and backlog metrics
-must be monitored and rate-limited so YVR egress pressure cannot destabilize
+must be monitored and rate-limited with
+`garage.workers.resyncTranquility` so YVR egress pressure cannot destabilize
 collectors or backend write paths.
 
 Failover should prefer YXL for sustained high-volume recovery traffic when YVR
