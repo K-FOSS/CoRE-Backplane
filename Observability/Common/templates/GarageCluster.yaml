@@ -51,6 +51,10 @@ spec:
       - sourceLabels: ['__name__']
         regex: 'rpc_duration_bucket'
         action: 'drop'
+  {{- with .Values.garage.workers }}
+  workers:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   storage:
     layoutPolicy: 'Manual'
     replicas: {{ int .Values.garage.storageReplicas }}
