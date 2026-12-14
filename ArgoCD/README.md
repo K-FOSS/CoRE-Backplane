@@ -115,12 +115,17 @@ runtime. The syncer nests this path under the cluster folder, for example
 documentation](https://argo-cd.readthedocs.io/en/v3.6.3/operator-manual/metrics/)
 describes the component endpoints and available metric families.
 
-The production overlay reserves `2` CPU and permits `4` CPU for each
-application-controller replica. One controller replica was observed at the
-previous `2` CPU ceiling while its peer remained mostly idle. The hot path is
-associated with repeated cluster-cache misses and Kubernetes API discovery
-activity, so the higher ceiling is headroom while that cache/discovery issue is
-addressed; it is not a substitute for investigating the churn. The repo-server
+The YVR production overlay runs two application-controller replicas with `2`
+CPU requested and `4` CPU/`6Gi` memory limits per replica. A live scale check
+found 224 Applications across three managed clusters and about 32,505 cached
+Kubernetes resource objects. At the sample, the busier replica used about
+`1.38` CPU and `2.67Gi` memory; its peer used about `18m` CPU and `0.97Gi`
+memory. The overlay now requests `4Gi` memory per replica, leaving scheduling
+headroom for the observed active cache while avoiding the previous `64Mi`
+request. These are point-in-time readings, not historical peaks. The cache
+list page size remains `500`; its buffer is reduced from `2` pages to `1` to
+limit concurrent list buffering. Event batching and its one-second interval
+remain enabled to reduce churn across inter-site links. The repo-server
 container remains at `250m` requested and `2` CPU limited in the production
 overlay, while the Lovely manifest-generation sidecar remains at `2` CPU
 requested and `4` CPU limited.
