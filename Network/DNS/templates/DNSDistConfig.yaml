@@ -163,6 +163,9 @@ data:
     -- Recursive access is controlled by the configured routing rules.
 
     setLocal('{{ .Values.dnsdist.listenAddress }}:{{ .Values.dnsdist.port }}')
+    {{- if .Values.dnsdist.ipv6.listenerEnabled }}
+    addLocal('[{{ .Values.dnsdist.ipv6.listenAddress }}]:{{ .Values.dnsdist.port }}')
+    {{- end }}
     setACL({'0.0.0.0/0', '::/0'})
 
     -- Return explicit failures instead of silently dropping requests
@@ -171,33 +174,16 @@ data:
     setServFailWhenNoServer(true)
     setRoundRobinFailOnNoServer(true)
 
-    local pendingBackendHealthChecks = {}
-
     local function addHealthCheckedBackend(backend)
-      backend.healthCheckMode='up'
+      backend.healthCheckMode='auto'
       backend.checkInterval={{ .Values.dnsdist.healthCheckIntervalSeconds }}
       backend.maxCheckFailures={{ .Values.dnsdist.healthCheckMaxFailures }}
       backend.rise={{ .Values.dnsdist.healthCheckRise }}
 
-      newServer(backend)
-
-      pendingBackendHealthChecks[backend.name] = {{ .Values.dnsdist.healthCheckWarmupSeconds }}
-    end
-
-    local function startPendingBackendHealthChecks()
-      for name, remaining in pairs(pendingBackendHealthChecks) do
-        if remaining <= 1 then
-          for _, backend in pairs(getServers()) do
-            if backend:getName() == name then
-              backend:setActiveAuto(true)
-            end
-          end
-
-          pendingBackendHealthChecks[name] = nil
-        else
-          pendingBackendHealthChecks[name] = remaining - 1
-        end
-      end
+      local server = newServer(backend)
+      -- Keep new endpoints out of production pools until the first successful
+      -- active check confirms the configured DNS health-check answer.
+      server:setActiveAuto(false)
     end
 
     local authoritativeHealthCheckName = {{ $tenantAuthoritative.healthCheckName | quote }}
@@ -205,6 +191,14 @@ data:
     local recursiveResolutionPending = false
     local k8gbResolutionPending = false
     local authoritativeRefreshCount = 0
+
+    local function backendAddress(address)
+      local value = address:toString()
+      {{- if not .Values.dnsdist.ipv6.backendTransportEnabled }}
+      if string.find(value, ':', 1, true) ~= nil then return nil end
+      {{- end }}
+      return value
+    end
 
     -- Dynamically synchronize authoritative ns-core backends.
 
@@ -218,8 +212,8 @@ data:
       local desired = {}
 
       for _, address in ipairs(addresses) do
-        local backendAddress = address:toString()
-        desired['ns-pod-' .. backendAddress] = backendAddress
+        local resolvedAddress = backendAddress(address)
+        if resolvedAddress then desired['ns-pod-' .. resolvedAddress] = resolvedAddress end
       end
 
       local current = {}
@@ -247,7 +241,6 @@ data:
 
       for name, backend in pairs(current) do
         if desired[name] == nil then
-          pendingBackendHealthChecks[name] = nil
           rmServer(backend)
         end
       end
@@ -278,8 +271,8 @@ data:
       local desired = {}
 
       for _, address in ipairs(addresses) do
-        local backendAddress = address:toString()
-        desired['recursor-pod-' .. backendAddress] = backendAddress
+        local resolvedAddress = backendAddress(address)
+        if resolvedAddress then desired['recursor-pod-' .. resolvedAddress] = resolvedAddress end
       end
 
       local current = {}
@@ -307,7 +300,6 @@ data:
 
       for name, backend in pairs(current) do
         if desired[name] == nil then
-          pendingBackendHealthChecks[name] = nil
           rmServer(backend)
         end
       end
@@ -331,8 +323,8 @@ data:
       k8gbResolutionPending = false
       local desired = {}
       for _, address in ipairs(addresses) do
-        local backendAddress = address:toString()
-        desired['k8gb-pod-' .. backendAddress] = backendAddress
+        local resolvedAddress = backendAddress(address)
+        if resolvedAddress then desired['k8gb-pod-' .. resolvedAddress] = resolvedAddress end
       end
       local current = {}
       for _, backend in ipairs(getServers()) do
@@ -348,7 +340,6 @@ data:
       end
       for name, backend in pairs(current) do
         if desired[name] == nil then
-          pendingBackendHealthChecks[name] = nil
           rmServer(backend)
         end
       end
@@ -387,11 +378,9 @@ data:
     refreshAnswerRewriteTargets()
 
     function maintenance()
-      startPendingBackendHealthChecks()
-
       authoritativeRefreshCount = authoritativeRefreshCount + 1
 
-      if authoritativeRefreshCount >= 30 then
+      if authoritativeRefreshCount >= {{ .Values.dnsdist.answerRewrite.discovery.refreshIntervalSeconds }} then
         authoritativeRefreshCount = 0
 
         refreshAuthoritativeBackends()
@@ -415,21 +404,104 @@ data:
     recursiveClients:addMask({{ . | quote }})
     {{- end }}
 
+    -- ApplicationSet rules select the client view and eligible DNS names.
+    -- A response is changed only when its RDATA matches a configured
+    -- site-local public address (or a discovered address from a hostname).
     local rewritePolicies = {}
+    local rewriteValueSources = {}
+    local rewriteSourceNames = {}
     {{- if .Values.dnsdist.answerRewrite.enabled }}
-    {{- range $policy := .Values.dnsdist.answerRewrite.policies }}
-    {{- if eq $policy.cluster $.Values.cluster.name }}
+    {{- range .Values.dnsdist.answerRewrite.valueSources.static }}
+    rewriteValueSources[{{ . | quote }}] = true
+    {{- end }}
+    {{- range .Values.dnsdist.answerRewrite.valueSources.hostnames }}
     do
+      local name = string.lower({{ . | quote }})
+      if string.sub(name, -1) ~= '.' then name = name .. '.' end
+      rewriteSourceNames[name] = true
+    end
+    {{- end }}
+    {{- range $policy := .Values.dnsdist.answerRewrite.rules }}
+    {{- if ne $policy.enabled false }}
+    do
+      {{- $_ := required "answerRewrite rule name is required" $policy.name }}
+      {{- $_ := required (printf "answerRewrite rule %s needs priority" $policy.name) $policy.priority }}
+      {{- $_ := required (printf "answerRewrite rule %s needs sourceNetworks" $policy.name) $policy.sourceNetworks }}
+      {{- $_ := required (printf "answerRewrite rule %s needs match.qnameSuffixes" $policy.name) $policy.match.qnameSuffixes }}
+      {{- $_ := required (printf "answerRewrite rule %s needs match.responseTypes" $policy.name) $policy.match.responseTypes }}
+      {{- if not (has $policy.rewrite.type (list "A" "AAAA" "CNAME")) }}
+        {{- fail (printf "answerRewrite rule %s rewrite.type must be A, AAAA, or CNAME" $policy.name) }}
+      {{- end }}
+      {{- $target := required (printf "answerRewrite rule %s needs rewrite.target" $policy.name) $policy.rewrite.target }}
+      {{- if not (has $target.type (list "static" "dns")) }}
+        {{- fail (printf "answerRewrite rule %s target type must be static or dns" $policy.name) }}
+      {{- end }}
+      {{- if and (eq $policy.rewrite.type "CNAME") (ne $target.type "static") }}
+        {{- fail (printf "answerRewrite CNAME rule %s requires a static target" $policy.name) }}
+      {{- end }}
       local clients = newNMG()
       {{- range $policy.sourceNetworks }}
+      {{- if not (regexMatch "^[0-9a-fA-F:.]+/[0-9]{1,3}$" .) }}
+        {{- fail (printf "invalid source CIDR in answerRewrite rule %s: %s" $policy.name .) }}
+      {{- end }}
       clients:addMask({{ . | quote }})
       {{- end }}
-      table.insert(rewritePolicies, {name={{ $policy.name | quote }}, clients=clients,
-        address={{ default "" $policy.address | quote }}})
+      local suffixes = {
+        {{- range $policy.match.qnameSuffixes }}
+        {{ printf "%s." (trimSuffix "." .) | quote }},
+        {{- end }}
+      }
+      local matchValues = {}
+      {{- range $policy.match.values }}
+      matchValues[{{ . | quote }}] = true
+      {{- if and (not (regexMatch "^([0-9]{1,3}\\.){3}[0-9]{1,3}$" .)) (not (contains ":" .)) }}
+      matchValues[{{ printf "%s." (trimSuffix "." (lower .)) | quote }}] = true
+      {{- end }}
+      {{- end }}
+      {{- if $policy.match.useDiscoveredValues }}
+      for value in pairs(rewriteValueSources) do
+        matchValues[value] = true
+        if string.find(value, ':', 1, true) == nil and not string.match(value, '^%d+%.%d+%.%d+%.%d+$') then
+          local normalizedValue = string.lower(value)
+          if string.sub(normalizedValue, -1) ~= '.' then normalizedValue = normalizedValue .. '.' end
+          matchValues[normalizedValue] = true
+        end
+      end
+      {{- end }}
+      {{- if eq $target.type "static" }}
+        {{- if not $target.values }}{{ fail (printf "static answerRewrite rule %s needs target.values" $policy.name) }}{{ end }}
+        {{- range $target.values }}
+        {{- if and (eq $policy.rewrite.type "A") (not (regexMatch "^([0-9]{1,3}\\.){3}[0-9]{1,3}$" .)) }}{{ fail (printf "invalid IPv4 target in rule %s: %s" $policy.name .) }}{{ end }}
+        {{- if and (eq $policy.rewrite.type "AAAA") (or (not (contains ":" .)) (not (regexMatch "^[0-9a-fA-F:]+$" .))) }}{{ fail (printf "invalid IPv6 target in rule %s: %s" $policy.name .) }}{{ end }}
+        {{- if and (eq $policy.rewrite.type "CNAME") (not (regexMatch "^[A-Za-z0-9_.-]+\\.?$" .)) }}{{ fail (printf "invalid CNAME target in rule %s: %s" $policy.name .) }}{{ end }}
+        {{- end }}
+      {{- else }}
+        {{- $_ := required (printf "DNS answerRewrite rule %s needs target.hostname" $policy.name) $target.hostname }}
+      {{- end }}
+      local responseTypes = {}
+      for _, responseType in ipairs({
+        {{- range $policy.match.responseTypes }}{{ . | quote }},{{ end }}
+      }) do
+        if responseType ~= 'A' and responseType ~= 'AAAA' and responseType ~= 'CNAME' then
+          error('unsupported answerRewrite response type: ' .. responseType)
+        end
+        responseTypes[responseType] = true
+      end
+      local initialTarget = {{ if eq $target.type "static" }}{{ index $target.values 0 | quote }}{{ else }}''{{ end }}
+      table.insert(rewritePolicies, {name={{ $policy.name | quote }}, priority={{ $policy.priority }},
+        clients=clients, suffixes=suffixes, matchValues=matchValues,
+        responseTypes=responseTypes, rewriteType={{ $policy.rewrite.type | quote }},
+        matchDiscovered={{ $policy.match.useDiscoveredValues | default false }},
+        target=initialTarget, targetType={{ $target.type | quote }},
+        targetHostname={{ default "" $target.hostname | quote }}})
     end
     {{- end }}
     {{- end }}
     {{- end }}
+    table.sort(rewritePolicies, function(left, right)
+      if left.priority == right.priority then return left.name < right.name end
+      return left.priority < right.priority
+    end)
 
     local customCnameFilters = {}
     {{- range $filter := $tenantOverrides.cnameFilters }}
@@ -445,24 +517,17 @@ data:
     end
     {{- end }}
 
-    local publicAddresses = {}
-    {{- range .Values.dnsdist.answerRewrite.publicAddresses }}
-    publicAddresses[{{ . | quote }}] = true
-    {{- end }}
-    local publicHostAddresses = {}
-    local publicNames = {}
-    {{- range .Values.dnsdist.answerRewrite.publicHostnames }}
-    do
-      local name = string.lower({{ . | quote }})
-      if string.sub(name, -1) ~= '.' then name = name .. '.' end
-      publicNames[name] = true
-    end
+    local configuredStaticResponseValues = {}
+    local discoveredRewriteValues = {}
+    {{- range .Values.dnsdist.answerRewrite.valueSources.static }}
+    configuredStaticResponseValues[{{ . | quote }}] = true
     {{- end }}
 
-    local function isPublicIngressAddress(address)
-      if publicAddresses[address] then return true end
-      for _, addresses in pairs(publicHostAddresses) do
-        if addresses[address] then return true end
+    local function isConfiguredResponseValue(value)
+      if configuredStaticResponseValues[value] then return true end
+      for _, source in pairs(discoveredRewriteValues) do
+        if os.time() - source.lastSuccess <= {{ .Values.dnsdist.answerRewrite.discovery.maximumStaleSeconds }}
+          and source.addresses[value] then return true end
       end
       return false
     end
@@ -471,22 +536,6 @@ data:
       local value = string.lower(name:toString())
       if string.sub(value, -1) ~= '.' then value = value .. '.' end
       return value
-    end
-
-    local function wireName(name)
-      local result = ''
-      for label in string.gmatch(name, '([^.]+)') do
-        result = result .. string.char(#label) .. label
-      end
-      return result .. string.char(0)
-    end
-
-    local function u16(value)
-      return string.char(math.floor(value / 256) % 256, value % 256)
-    end
-
-    local function u32(value)
-      return u16(math.floor(value / 65536)) .. u16(value % 65536)
     end
 
     local function ipv4Bytes(address)
@@ -500,28 +549,103 @@ data:
       return string.char(octets[1], octets[2], octets[3], octets[4])
     end
 
-    local function selectRewritePolicy(remote)
+    local function ipv6Bytes(address)
+      local left, right = string.match(address, '^([^:]*)::([^:]*)$')
+      local groups = {}
+      local function appendGroups(part)
+        if part == '' then return true end
+        for group in string.gmatch(part, '[^:]+') do
+          if not string.match(group, '^[0-9a-fA-F][0-9a-fA-F]?[0-9a-fA-F]?[0-9a-fA-F]?$') then return false end
+          table.insert(groups, tonumber(group, 16))
+        end
+        return true
+      end
+      if left ~= nil then
+        if not appendGroups(left) then return nil end
+        local leftCount = #groups
+        local rightGroups = {}
+        groups = rightGroups
+        if not appendGroups(right) then return nil end
+        local rightCount = #groups
+        if leftCount + rightCount >= 8 then return nil end
+        local expanded = {}
+        for _, value in ipairs(groups) do table.insert(expanded, value) end
+        -- The split form is reparsed below to retain the left and right halves.
+        groups = {}
+        for group in string.gmatch(left, '[^:]+') do table.insert(groups, tonumber(group, 16)) end
+        for _=1, 8-leftCount-rightCount do table.insert(groups, 0) end
+        for group in string.gmatch(right, '[^:]+') do table.insert(groups, tonumber(group, 16)) end
+      else
+        for group in string.gmatch(address, '[^:]+') do
+          if not string.match(group, '^[0-9a-fA-F][0-9a-fA-F]?[0-9a-fA-F]?[0-9a-fA-F]?$') then return nil end
+          table.insert(groups, tonumber(group, 16))
+        end
+        if #groups ~= 8 then return nil end
+      end
+      local bytes = {}
+      for _, value in ipairs(groups) do
+        table.insert(bytes, math.floor(value / 256))
+        table.insert(bytes, value % 256)
+      end
+      local wire = ''
+      for _, value in ipairs(bytes) do wire = wire .. string.char(value) end
+      return wire
+    end
+
+    local function cnameWire(name)
+      name = string.lower(name)
+      if string.sub(name, -1) ~= '.' then name = name .. '.' end
+      local wire = ''
+      for label in string.gmatch(name, '([^.]+)%.') do
+        if #label > 63 then return nil end
+        wire = wire .. string.char(#label) .. label
+      end
+      return wire .. string.char(0)
+    end
+
+    local function selectRewritePolicy(remote, name)
       for _, policy in ipairs(rewritePolicies) do
-        if policy.clients:match(remote) then return policy end
+        if policy.clients:match(remote) then
+          for _, suffix in ipairs(policy.suffixes) do
+            if name == suffix or string.sub(name, -#suffix-1) == '.' .. suffix then return policy end
+          end
+        end
       end
       return nil
     end
 
-    local function rewriteIngressAnswer(dr)
-      if dr.qtype ~= DNSQType.A or dr.rcode ~= DNSRCode.NOERROR then
+    local function isK8GBName(name)
+      {{- range $tenantK8GB.zones }}
+      local suffix = {{ printf "%s." (trimSuffix "." .) | quote }}
+      if name == suffix or string.sub(name, -#suffix-1) == '.' .. suffix then return true end
+      {{- end }}
+      return false
+    end
+
+    local function rewriteConfiguredAnswer(dr)
+      if dr.rcode ~= DNSRCode.NOERROR then
         return DNSResponseAction.None
       end
-      local policy = selectRewritePolicy(dr.remoteaddr)
+      local queryName = normalize(dr.qname)
+      if isK8GBName(queryName) or rewriteSourceNames[queryName] then return DNSResponseAction.None end
+      local policy = selectRewritePolicy(dr.remoteaddr, queryName)
       if policy == nil and #customCnameFilters == 0 then return DNSResponseAction.None end
       local packet = dr:getContent()
       local overlay = newDNSPacketOverlay(packet)
       if overlay == nil then return DNSResponseAction.None end
-      local current = normalize(dr.qname)
+      local current = queryName
       local seen = {}
-      local ttl = {{ .Values.dnsdist.answerRewrite.maxTtl }}
-      local matchedName = publicNames[current] == true
       local customTarget = nil
       local count = overlay:getRecordsCountInSection(DNSSection.Answer)
+      local replacements = {}
+      -- Preserve DNSSEC material verbatim. A modified signed RRset cannot be
+      -- made valid by clearing AD, so DNSSEC-aware queries keep the public answer.
+      for index=0, count-1 do
+        local record = overlay:getRecord(index)
+        if record.place == DNSSection.Answer and record.type == DNSQType.RRSIG then
+          return DNSResponseAction.None
+        end
+      end
       for depth=1, count + 1 do
         if seen[current] then return DNSResponseAction.None end
         seen[current] = true
@@ -537,99 +661,108 @@ data:
         for index=0, count-1 do
           local record = overlay:getRecord(index)
           if record.place == DNSSection.Answer and normalize(record.name) == current then
-            if record.type == DNSQType.A then
+            if record.type == DNSQType.A and policy ~= nil and policy.responseTypes.A and policy.rewriteType == 'A' then
               local address = parseARecord(packet, record)
               local rewriteAddress = customTarget
-              if rewriteAddress == nil and policy ~= nil and policy.address ~= ''
-                and address ~= nil and
-                (isPublicIngressAddress(address:toString()) or matchedName) then
-                rewriteAddress = policy.address
+              local sourceValue = address ~= nil and address:toString() or nil
+              if rewriteAddress == nil and policy ~= nil and policy.target ~= '' and sourceValue ~= nil
+                and (policy.matchValues[sourceValue] or (policy.matchDiscovered and isConfiguredResponseValue(sourceValue))) then
+                rewriteAddress = policy.target
               end
               if address ~= nil and rewriteAddress ~= nil then
-                ttl = math.min(ttl, record.ttl)
                 local target = ipv4Bytes(rewriteAddress)
                 if target == nil then return DNSResponseAction.None end
-                local high, low = string.byte(packet, 3, 4)
-                local flags = string.char(128 + (high % 2),
-                  (low >= 128 and 128 or 0) + (low % 32 >= 16 and 16 or 0))
-                local qname = wireName(dr.qname:toString())
-                local question = qname .. u16(DNSQType.A) .. u16(1)
-                local answer = string.char(192, 12) .. u16(DNSQType.A) .. u16(1)
-                  .. u32(ttl) .. u16(4) .. target
-                dr:setContent(string.sub(packet, 1, 2) .. flags .. u16(1)
-                  .. u16(1) .. u16(0) .. u16(0) .. question .. answer)
-                dr.skipCache = true
-                return DNSResponseAction.None
+                if record.contentLength ~= 4 then return DNSResponseAction.None end
+                table.insert(replacements, {offset=record.contentOffset, length=record.contentLength, target=target})
+              end
+            elseif record.type == DNSQType.AAAA and policy ~= nil and policy.responseTypes.AAAA and policy.rewriteType == 'AAAA' then
+              local address = parseAAAARecord(packet, record)
+              local sourceValue = address ~= nil and address:toString() or nil
+              if sourceValue ~= nil and policy.target ~= ''
+                and (policy.matchValues[sourceValue] or (policy.matchDiscovered and isConfiguredResponseValue(sourceValue))) then
+                local target = ipv6Bytes(policy.target)
+                if target == nil or record.contentLength ~= 16 then return DNSResponseAction.None end
+                table.insert(replacements, {offset=record.contentOffset, length=record.contentLength, target=target})
               end
             elseif record.type == DNSQType.CNAME then
               local cname = parseCNAMERecord(packet, record)
               if cname ~= nil then
+                local cnameTarget = normalize(cname)
+                if policy ~= nil and policy.responseTypes.CNAME and policy.rewriteType == 'CNAME'
+                  and policy.targetType == 'static' and policy.target ~= ''
+                  and (policy.matchValues[cnameTarget] or (policy.matchDiscovered and rewriteSourceNames[cnameTarget])) then
+                  local targetWire = cnameWire(policy.target)
+                  local firstByte = packet:byte(record.contentOffset + 1) or 0
+                  -- Replacing only an uncompressed CNAME with an equal-length
+                  -- wire name keeps all packet offsets and sections intact.
+                  if targetWire ~= nil and #targetWire == record.contentLength and firstByte < 192 then
+                    table.insert(replacements, {offset=record.contentOffset, length=record.contentLength, target=targetWire})
+                  end
+                end
                 nextName = normalize(cname)
-                ttl = math.min(ttl, record.ttl)
               end
             end
           end
         end
         if nextName == nil then break end
         current = nextName
-        matchedName = matchedName or publicNames[current] == true
+      end
+      if #replacements > 0 then
+        table.sort(replacements, function(left, right) return left.offset > right.offset end)
+        for _, replacement in ipairs(replacements) do
+          packet = string.sub(packet, 1, replacement.offset)
+            .. replacement.target .. string.sub(packet, replacement.offset + replacement.length + 1)
+        end
+        dr:setContent(packet)
+        local header = dr:getHeader()
+        header:setAD(false)
+        dr:setHeader(header)
+        dr:editTTLs(function(section, _, qtype, value)
+          if section == DNSSection.Answer and (qtype == DNSQType.A or qtype == DNSQType.AAAA)
+            and value > {{ .Values.dnsdist.answerRewrite.ttl.maximum }} then
+            return {{ .Values.dnsdist.answerRewrite.ttl.maximum }}
+          end
+          return 0
+        end)
       end
       return DNSResponseAction.None
     end
 
     function refreshAnswerRewriteTargets()
       {{- if .Values.dnsdist.answerRewrite.enabled }}
-      {{- range .Values.dnsdist.answerRewrite.publicHostnames }}
+      {{- range .Values.dnsdist.answerRewrite.valueSources.hostnames }}
       getAddressInfo({{ trimSuffix "." . | quote }}, function(_, addresses)
+        local sourceName = {{ trimSuffix "." . | quote }}
         local current = {}
-        for _, address in ipairs(addresses) do
-          current[address:toString()] = true
+        for _, address in ipairs(addresses or {}) do
+          local value = address:toString()
+          current[value] = true
         end
-        publicHostAddresses[{{ trimSuffix "." . | quote }}] = current
+        if next(current) ~= nil then
+          discoveredRewriteValues[sourceName] = {addresses=current, lastSuccess=os.time()}
+        end
       end)
       {{- end }}
-      {{- range $policy := .Values.dnsdist.answerRewrite.policies }}
-      {{- if and (eq $policy.cluster $.Values.cluster.name) $policy.serviceHostname }}
-      getAddressInfo({{ printf "%s.%s" $policy.serviceHostname $.Values.cluster.kubernetesDomain | quote }},
+      {{- range $policy := .Values.dnsdist.answerRewrite.rules }}
+      {{- if and (ne $policy.enabled false) (eq $policy.rewrite.target.type "dns") }}
+      getAddressInfo({{ trimSuffix "." $policy.rewrite.target.hostname | quote }},
         function(_, addresses)
           for _, policy in ipairs(rewritePolicies) do
             if policy.name == {{ $policy.name | quote }} then
-              policy.address = #addresses > 0 and addresses[1]:toString() or ''
+              for _, address in ipairs(addresses or {}) do
+                local value = address:toString()
+                local isIPv6 = string.find(value, ':', 1, true) ~= nil
+                if (policy.rewriteType == 'AAAA' and isIPv6) or (policy.rewriteType == 'A' and not isIPv6) then
+                  policy.target = value
+                  break
+                end
+              end
             end
           end
         end)
       {{- end }}
       {{- end }}
       {{- end }}
-    end
-
-    local publicFailureFallbackZones = {
-      {{- range .Values.dnsdist.authoritative.publicFailureFallbackZones }}
-      {{ . | quote }},
-      {{- end }}
-    }
-
-    local function inPublicFailureFallbackZone(name)
-      for _, suffix in ipairs(publicFailureFallbackZones) do
-        if name == suffix or string.sub(name, -#suffix-1) == '.' .. suffix then
-          return true
-        end
-      end
-      return false
-    end
-
-    local function preparePublicFailureFallback(dq)
-      dq:setRestartable()
-      return DNSAction.None
-    end
-
-    local function retryPublicFailureAtLocalNS(dr)
-      if dr.pool == 'recursive' and dr.rcode == DNSRCode.SERVFAIL
-        and inPublicFailureFallbackZone(normalize(dr.qname)) then
-        dr.pool = 'authoritative'
-        dr:restart()
-      end
-      return DNSResponseAction.None
     end
 
     {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
@@ -643,9 +776,6 @@ data:
     {{- end }}
 
     function applyRoutingRules()
-      {{- if not .Values.dnsdist.ipv6.enabled }}
-      addResponseAction(AllRule(), ClearRecordTypesResponseAction({DNSQType.AAAA}))
-      {{- end }}
       {{- if and $searchDomainCompatibility.enabled $searchDomainCompatibility.zones $searchDomainCompatibility.sourceNetworks }}
       addResponseAction(AndRule({
         QNameSuffixRule({
@@ -671,18 +801,33 @@ data:
       {{- if or .Values.dnsdist.answerRewrite.enabled $tenantOverrides.cnameFilters }}
       -- Queries eligible for an altered answer bypass the shared packet cache.
       for _, policy in ipairs(rewritePolicies) do
-        addAction(AndRule({QTypeRule(DNSQType.A), NetmaskGroupRule(policy.clients)}),
-          SetSkipCacheAction())
+        for _, suffix in ipairs(policy.suffixes) do
+          addAction(AndRule({OrRule({QTypeRule(DNSQType.A), QTypeRule(DNSQType.AAAA), QTypeRule(DNSQType.CNAME)}), QNameSuffixRule(suffix),
+            NetmaskGroupRule(policy.clients)}), SetSkipCacheAction())
+          {{- if .Values.dnsdist.ipv6.privateIngressSuppressAAAA }}
+          addAction(AndRule({QTypeRule(DNSQType.AAAA), QNameSuffixRule(suffix),
+            NetmaskGroupRule(policy.clients), NotRule(DNSSECRule())}), SetSkipCacheAction())
+          addResponseAction(AndRule({QTypeRule(DNSQType.AAAA), QNameSuffixRule(suffix),
+            NetmaskGroupRule(policy.clients), NotRule(DNSSECRule())}),
+            ClearRecordTypesResponseAction({DNSQType.AAAA}))
+          {{- end }}
+        end
       end
       for _, filter in ipairs(customCnameFilters) do
         addAction(AndRule({QTypeRule(DNSQType.A), NetmaskGroupRule(filter.clients)}),
           SetSkipCacheAction())
       end
-      addResponseAction(AllRule(), LuaResponseAction(rewriteIngressAnswer))
+      addResponseAction(AllRule(), LuaResponseAction(rewriteConfiguredAnswer))
       {{- end }}
-      addResponseAction(AllRule(), LuaResponseAction(retryPublicFailureAtLocalNS))
       -- K8GB is authoritative for both configured GSLB suffixes.
       {{- range $tenantK8GB.zones }}
+      -- A DS query at the delegated zone apex belongs to its parent. Private
+      -- recursive clients can resolve that parent-side data normally; public
+      -- callers must query the actual parent authority, never the child pool.
+      addAction(AndRule({QNameRule({{ printf "%s." (trimSuffix "." .) | quote }}),
+        QTypeRule(DNSQType.DS), NetmaskGroupRule(recursiveClients)}), PoolAction('recursive'))
+      addAction(AndRule({QNameRule({{ printf "%s." (trimSuffix "." .) | quote }}),
+        QTypeRule(DNSQType.DS)}), RCodeAction(DNSRCode.REFUSED))
       addAction(QNameSuffixRule({{ . | quote }}), PoolAction('k8gb'))
       {{- end }}
       -- The receiving cluster owns cluster.local. Every distinct domain has
@@ -721,16 +866,12 @@ data:
         }))
       end
       {{- end }}
-      {{- range .Values.dnsdist.authoritative.publicFailureFallbackZones }}
-      addAction(QNameSuffixRule({{ . | quote }}), LuaAction(preparePublicFailureFallback))
-      addAction(QNameSuffixRule({{ . | quote }}), PoolAction('recursive'))
-      {{- end }}
       addAction(NetmaskGroupRule(recursiveClients), PoolAction('recursive'))
       addAction(AllRule(), RCodeAction(DNSRCode.REFUSED))
 
-      setPoolServerPolicy(roundrobin, 'authoritative')
+      setPoolServerPolicy(leastOutstanding, 'authoritative')
       setPoolServerPolicy(roundrobin, 'recursive')
-      setPoolServerPolicy(roundrobin, 'k8gb')
+      setPoolServerPolicy(leastOutstanding, 'k8gb')
       {{- range $cluster := $clusterRegistry }}
       setPoolServerPolicy(roundrobin, 'kubernetes-{{ $cluster.name }}')
       {{- end }}

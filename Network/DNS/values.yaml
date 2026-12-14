@@ -1,7 +1,7 @@
 # dnsdist is the public DNS front door for the site. PowerDNS remains the
 # authoritative database-backed server, while K8GB CoreDNS serves only the
 # delegated zones configured below. The public listener intentionally permits
-# recursion; keep the upstream capacity and abuse controls under review.
+# recursion only for explicitly trusted private views.
 global:
   nameOverride: 'dnsdist'
   fullnameOverride: 'dnsdist'
@@ -20,9 +20,6 @@ dnsdist:
   enabled: false
   replicas: 2
   scheduling: {}
-  # Newly discovered backends stay eligible while Kubernetes readiness
-  # confirms their listener, then dnsdist starts active SOA health checks.
-  healthCheckWarmupSeconds: 20
   # Require consecutive failures/successes to reduce transient health flaps.
   healthCheckIntervalSeconds: 1
   healthCheckMaxFailures: 2
@@ -34,9 +31,13 @@ dnsdist:
     pullPolicy: 'IfNotPresent'
   listenAddress: '0.0.0.0'
   port: 53
-  # When disabled, dnsdist removes AAAA records from all responses.
+  # Listener and backend transport are separate from DNS answer policy.
+  # Disabling either never strips AAAA records from public responses.
   ipv6:
-    enabled: true
+    listenerEnabled: true
+    backendTransportEnabled: true
+    listenAddress: '::'
+    privateIngressSuppressAAAA: false
   metrics:
     enabled: true
     dnsdistPort: 8083
@@ -57,12 +58,7 @@ dnsdist:
     backend: ''
     healthCheckName: 'mylogin.social.'
     zones: []
-    # Parent domains follow public DNS normally; local NS is used only when
-    # that lookup returns SERVFAIL. Dedicated child zones take precedence.
-    publicFailureFallbackZones:
-      - 'mylogin.space.'
-      - 'mylogin.social.'
-      - 'resolvemy.host.'
+    # Only zones listed per tenant are routed to the authoritative pool.
   tenants:
     core.mylogin.space:
       authoritative:
@@ -70,11 +66,6 @@ dnsdist:
         zones:
           - 'syncmy.date.'
           - '222.165.66.in-addr.arpa.'
-      k8gb:
-        healthCheckName: 'gslb.mylogin.space'
-        zones:
-          - 'gslb.mylogin.space'
-          - 'gslb.mylogin.social'
   k8gb:
     backend: ''
     healthCheckName: 'resolvemy.host.'
@@ -123,14 +114,11 @@ dnsdist:
       pullPolicy: 'IfNotPresent'
     listenAddress: '0.0.0.0'
     port: 53
+    # Only dnsdist and local health checks should reach the Recursor.
+    # Site ApplicationSet values add the local dnsdist pod range.
     allowFrom:
-      - '0.0.0.0/0'
-      - '::/0'
-      - '10.0.0.0/8'
-      - '172.16.0.0/12'
-      - '192.168.0.0/16'
-      - '100.64.0.0/10'
-      - 'fc00::/7'
+      - '127.0.0.0/8'
+      - '::1/128'
     maxTcpClients: 128
     maxTcpPerClient: 8
     maxTcpQueriesPerConnection: 100
@@ -278,24 +266,17 @@ dnsdist:
     hostOverrides: []
   answerRewrite:
     enabled: true
-    maxTtl: 60
-    publicAddresses:
-      - '66.165.222.101'
-    publicHostnames: []
-    policies:
-      # First match wins. Keep the LAN rule ahead of wider private ranges.
-      - name: 'home1-lan'
-        cluster: 'core-home1-talos-prod'
-        sourceNetworks: ['10.0.0.0/24']
-        address: '10.0.0.19'
-      - name: 'home1-cluster'
-        cluster: 'core-home1-talos-prod'
-        sourceNetworks: ['172.20.56.0/21', '172.31.193.0/24']
-        serviceHostname: 'main-gw-dns-target.kube-system.svc'
-      - name: 'dc1-cluster'
-        cluster: 'core-dc1-talos-prod'
-        sourceNetworks: ['172.20.48.0/21', '172.31.241.0/24']
-        serviceHostname: 'main-gw-dns-target.kube-system.svc'
+    ttl:
+      maximum: 60
+    discovery:
+      refreshIntervalSeconds: 30
+      retainLastKnownGood: true
+      maximumStaleSeconds: 300
+    valueSources:
+      static: []
+      hostnames: []
+    # Site-specific response rules are injected by the owning ApplicationSet.
+    rules: []
   service:
     type: 'LoadBalancer'
     loadBalancerClass: ''

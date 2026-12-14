@@ -389,3 +389,9 @@ the Application deletes namespaced resources unless Argo CD preservation is
 configured elsewhere; it does not remove external Vault data, the shared
 database, public delegation/glue, or cached DNS answers. Review TTLs and
 database compatibility before version rollback or site removal.
+
+## Local database and ExternalDNS API
+
+The owning [NS ApplicationSet](../../Apps/Network/NS.yaml) supplies the local `psql-main.core-prod.svc.<cluster domain>` database Service name. This avoids a bootstrapping dependency on public DNS while PowerDNS starts. The main Authoritative server remains nonrecursive (`launch=gpgsql`, `dnsupdate=no`); it does not forward missing names. Its positive backend and response caches are 60 seconds, the key cache is 300 seconds, and zone and metadata refresh are 60 seconds; the backend's negative query cache remains disabled. See the [PowerDNS cache settings](https://doc.powerdns.com/authoritative/settings.html#cache-ttl) for their distinct effects. dnsdist separately caps cached negative DNS responses using the authoritative SOA.
+
+The main Authoritative pods keep their API disabled and use the read-only `ns-core-psql` identity. The [Network/Base ExternalDNS provider](../Base/README.md) runs a separate PowerDNS API sidecar using a dedicated writable table identity and a loopback-only API. Its key is supplied through Vault-backed ExternalSecret data, not Git. This separates record publication from both public serving and the PowerDNS-Admin UI lifecycle. Check sidecar API readiness, PostgreSQL grants, and record propagation before relying on the local parent-zone fallback.

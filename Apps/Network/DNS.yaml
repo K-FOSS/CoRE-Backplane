@@ -16,6 +16,7 @@ spec:
                   values:
                     dnsdistEnabled: true
                     dnsdistIPv6Enabled: false
+                    dnsdistPrivateIngressSuppressAAAA: true
                     dnsdistReplicas: 3
                     dnsdistNodePlacement: true
                     dnsdistKubernetes:
@@ -41,14 +42,46 @@ spec:
                       serviceType: 'LoadBalancer'
                       externalTrafficPolicy: 'Local'
                     globalDNSServiceGroup: 'core-anycast'
-                    dnsdistPublicHostname: '<path:CORE0_SITE1/data/Network/Public/YVR#PublicHostname>'
+                    dnsdistAnswerRewriteValueSources:
+                      static: []
+                      hostnames: ['<path:CORE0_SITE1/data/Network/Public/YVR#PublicHostname>']
                     dnsdistTenantCnameFilters: []
                     dnsdistTenantHostOverrides: []
-                    dnsdistIngressAddresses: []
+                    dnsdistRecursorNetworks: ['127.0.0.0/8', '::1/128', '172.20.56.0/21']
+                    dnsdistAnswerRewriteRules:
+                      - name: 'home1-lan'
+                        enabled: true
+                        priority: 100
+                        sourceNetworks: ['10.0.0.0/24']
+                        match:
+                          qnameSuffixes: ['mylogin.space.', 'mylogin.social.', 'writemy.codes.', 'syncmy.date.']
+                          responseTypes: ['A']
+                          values: []
+                          useDiscoveredValues: true
+                        rewrite:
+                          type: 'A'
+                          target:
+                            type: 'static'
+                            values: ['10.0.0.40']
+                      - name: 'home1-cluster'
+                        enabled: true
+                        priority: 200
+                        sourceNetworks: ['172.20.56.0/21', '172.31.193.0/24']
+                        match:
+                          qnameSuffixes: ['mylogin.space.', 'mylogin.social.', 'writemy.codes.', 'syncmy.date.']
+                          responseTypes: ['A']
+                          values: []
+                          useDiscoveredValues: true
+                        rewrite:
+                          type: 'A'
+                          target:
+                            type: 'dns'
+                            hostname: 'main-gw-dns-target.kube-system.svc.k8s.home1.resolvemy.host.'
                 - name: core-dc1-talos-prod
                   values:
                     dnsdistEnabled: true
                     dnsdistIPv6Enabled: false
+                    dnsdistPrivateIngressSuppressAAAA: true
                     dnsdistReplicas: 2
                     dnsdistNodePlacement: false
                     dnsdistKubernetes:
@@ -73,10 +106,27 @@ spec:
                       serviceType: 'LoadBalancer'
                       externalTrafficPolicy: 'Cluster'
                     globalDNSServiceGroup: 'anycast'
-                    dnsdistPublicHostname: ''
+                    dnsdistAnswerRewriteValueSources:
+                      static: ['66.165.222.101']
+                      hostnames: []
                     dnsdistTenantCnameFilters: []
                     dnsdistTenantHostOverrides: []
-                    dnsdistIngressAddresses: ['66.165.222.101']
+                    dnsdistRecursorNetworks: ['127.0.0.0/8', '::1/128', '172.20.48.0/21']
+                    dnsdistAnswerRewriteRules:
+                      - name: 'dc1-cluster'
+                        enabled: true
+                        priority: 200
+                        sourceNetworks: ['172.20.48.0/21', '172.31.241.0/24']
+                        match:
+                          qnameSuffixes: ['mylogin.space.', 'mylogin.social.', 'writemy.codes.', 'syncmy.date.']
+                          responseTypes: ['A']
+                          values: []
+                          useDiscoveredValues: true
+                        rewrite:
+                          type: 'A'
+                          target:
+                            type: 'dns'
+                            hostname: 'main-gw-dns-target.kube-system.svc.k3s.dc1.resolvemy.host.'
           - clusters:
               selector:
                 matchLabels:
@@ -126,7 +176,11 @@ spec:
                 dnsdist:
                   enabled: {{ .values.dnsdistEnabled }}
                   ipv6:
-                    enabled: {{ .values.dnsdistIPv6Enabled | default false }}
+                    listenerEnabled: {{ .values.dnsdistIPv6Enabled | default false }}
+                    backendTransportEnabled: {{ .values.dnsdistIPv6Enabled | default false }}
+                    privateIngressSuppressAAAA: {{ .values.dnsdistPrivateIngressSuppressAAAA | default false }}
+                  recursor:
+                    allowFrom: {{ .values.dnsdistRecursorNetworks | toJson }}
                   replicas: {{ .values.dnsdistReplicas }}
                   {{ if .values.dnsdistNodePlacement }}
                   scheduling:
@@ -214,11 +268,8 @@ spec:
                     cnameFilters: {{ .values.dnsdistTenantCnameFilters | default (list) | toJson }}
                     hostOverrides: {{ .values.dnsdistTenantHostOverrides | default (list) | toJson }}
                   answerRewrite:
-                    publicAddresses: {{ .values.dnsdistIngressAddresses | toJson }}
-                    publicHostnames:
-                      {{ if .values.dnsdistPublicHostname }}
-                      - '{{ .values.dnsdistPublicHostname }}'
-                      {{ end }}
+                    valueSources: {{ .values.dnsdistAnswerRewriteValueSources | toJson }}
+                    rules: {{ .values.dnsdistAnswerRewriteRules | toJson }}
                   globalService:
                     enabled: true
                     name: 'core-dns'
