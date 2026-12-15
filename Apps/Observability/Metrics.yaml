@@ -38,6 +38,7 @@ spec:
                     mimirIngestionBurstSize: 1550000
                     mimirRetentionPeriod: 3d
                     mimirShipConcurrency: 1
+                    mimirIngesterMemoryRequest: '1536Mi'
                     mimirCacheEnabled: true
                     mimirS3Backend: 'garage'
                     mimirGarageEnabled: true
@@ -62,6 +63,7 @@ spec:
                     mimirIngestionBurstSize: 1550000
                     mimirRetentionPeriod: 3d
                     mimirShipConcurrency: 1
+                    mimirIngesterMemoryRequest: '2Gi'
                     mimirCacheEnabled: true
                     mimirS3Backend: 'garage'
                     mimirGarageEnabled: true
@@ -376,7 +378,7 @@ spec:
                     resources:
                       requests:
                         cpu: '400m'
-                        memory: '1536Mi'
+                        memory: '{{ .values.mimirIngesterMemoryRequest }}'
                       limits:
                         memory: '3Gi'
                     extraArgs:
@@ -638,6 +640,7 @@ spec:
                           kvstore:
                             store: memberlist
                       querier:
+                        cardinality_analysis_enabled: true
                         prefer_availability_zones: '{{ .values.region }}'
                       memberlist:
                         cluster_label: core-observability-mimir
