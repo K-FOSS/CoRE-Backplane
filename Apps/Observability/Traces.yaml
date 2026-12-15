@@ -148,7 +148,7 @@ spec:
                       - '-config.expand-env=true'
                     extraEnv:
                       - name: 'S3_ENDPOINT'
-                        value: 'observability-garage-s3.core-prod.svc.{{ .values.clusterDomain }}:443'
+                        value: 'observability-garage.core-prod.svc.{{ .values.clusterDomain }}:3900'
                       - name: 'S3_ACCESS_KEY'
                         valueFrom:
                           secretKeyRef:
@@ -308,7 +308,7 @@ spec:
                         secret_key: '$${S3_SECRET_ACCESS_KEY}'
                         bucket: 'tempo-traces'
                         region: '{{ if .values.tempoGarageEnabled }}garage{{ else }}us-east-1{{ end }}'
-                        insecure: false
+                        insecure: {{ .values.tempoGarageEnabled }}
                         forcepathstyle: {{ .values.tempoGarageEnabled }}
 
             - name: 'LOVELY_KUSTOMIZE_MERGE'
