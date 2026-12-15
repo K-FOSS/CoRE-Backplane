@@ -242,12 +242,24 @@ waves.
 
 The upstream chart exposes the Argo CD server through one HTTPRoute whose
 hostname and parent Gateway are injected per cluster. That route carries the
-web UI, HTTP API, and gRPC-Web traffic on the same hostname. Its request and
-backend-request timeouts are disabled because log following and UI watches are
-long-lived streams; a gateway deadline would force the client to reconnect and
-can replay recent log entries. The local `argocd-webhook-route` exposes only
-`/api/webhook`, and `BackendTrafficPolicy` enables compression for the main
-HTTP route.
+web UI, HTTP API, and gRPC-Web traffic on the same hostname. Server-sent event
+watch and followed-log paths have no request or backend deadline because they
+are long-lived streams. Other requests have a `300s` deadline. This avoids
+dropping streams while bounding ordinary requests. The local
+`argocd-webhook-route` exposes only `/api/webhook`, and `BackendTrafficPolicy`
+enables compression for the main HTTP route.
+
+The production ApplicationSet applies `appProtocol: kubernetes.io/ws` to the
+`argocd-server` Service's `http` port. The pinned upstream chart does not expose
+that setting for its regular HTTP port, so this is a narrow Kustomize patch.
+Gateway API implementations use this protocol hint to handle WebSocket
+upgrades; Argo CD's UI watch and log-follow streams themselves use server-sent
+events. The HTTPS Gateway connection can negotiate HTTP/2 with clients, while
+the Gateway-to-server connection remains cleartext HTTP. Do not mark that
+backend as h2c: native gRPC remains disabled on this overlapping hostname and
+the supported CLI path is gRPC-Web. See the [Gateway API backend protocol
+guide](https://gateway-api.sigs.k8s.io/guides/user-guides/backend-protocol/)
+and [Argo CD v3.6.3 ingress documentation](https://argo-cd.readthedocs.io/en/v3.6.3/operator-manual/ingress/#gateway-api).
 
 The main `argocd-server` HTTPRoute is protected by the local
 [`SecurityPolicy`](templates/SecurityPolicy.yaml), which uses the shared
@@ -328,9 +340,9 @@ plugin. At minimum, inspect:
 - container images, replicas, PDBs, resource limits, and affinity;
 - the repo-server sidecar, volumes, and `argocd-vault-config` reference;
 - Redis endpoint, TLS flags, and password Secret;
-- HTTPRoute host and parent Gateway reference, the absence of an overlapping
-  GRPCRoute, the disabled streaming timeouts, and the absence of an h2c
-  `appProtocol` on the `argocd-server` HTTP port;
+- HTTPRoute host and parent Gateway reference, path-specific stream timeouts,
+  the WebSocket `appProtocol` on the `argocd-server` HTTP port, and the absence
+  of an overlapping GRPCRoute or h2c backend declaration;
 - OIDC issuer, callback URL, Workspace status, and `argocd-secret` keys;
 - RBAC policy, AppProject scope, and the retained PushSecret health mapping; and
 - CRDs/API versions required by every rendered custom resource.

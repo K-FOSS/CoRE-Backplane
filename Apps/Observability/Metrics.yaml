@@ -23,11 +23,9 @@ spec:
                     mode: Distributed
 
                     mimirEnabled: true
-                    # Use one global memberlist so queries can reach recent
-                    # samples held by the other site's ingesters. Keep
-                    # ingester replication at one: Garage is the cross-site
-                    # durable copy and no active sample is synchronously
-                    # replicated between sites.
+                    # Keep memberlist shared for component coordination, but
+                    # use the site-qualified ingester ring prefix below so
+                    # distributors write only to local ingesters.
                     mimirBridgeEnabled: true
                     mimirGlobalAffinity: local
                     mimirGlobalShared: 'true'
@@ -622,10 +620,15 @@ spec:
                         data_dir: /data
                       ingester:
                         ring:
-                          # Use one active owner across the global ring. The
-                          # three replicas per site remain available for local
-                          # capacity and rollout redundancy, while Garage is
-                          # the cross-site durability layer.
+                          # Keep live series ownership site-local. Both sites
+                          # still publish blocks to the shared Garage bucket,
+                          # but distributors must not hash YVR samples to YXL
+                          # ingesters (or vice versa).
+                          kvstore:
+                            prefix: 'core-mimir/ingesters/{{ .values.clusterName }}/'
+                          # Use one active owner per series in this site's
+                          # ring. RF=1 avoids synchronous replicas; Garage
+                          # provides cross-site durability.
                           replication_factor: 1
                           zone_awareness_enabled: true
                           instance_availability_zone: '{{ .values.region }}'
@@ -662,6 +665,12 @@ spec:
                           unregister_on_shutdown: true
                       ruler:
                         rule_path: /data
+                        ring:
+                          # Keep evaluation local to the same source cluster
+                          # as its ingesters. Alloy namespaces and matchers
+                          # scope each rule group to that source cluster.
+                          kvstore:
+                            prefix: 'core-mimir/rulers/{{ .values.clusterName }}/'
                       alertmanager:
                         data_dir: /data
                       frontend:
