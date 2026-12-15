@@ -4,8 +4,6 @@
 
 Notice, from July 2026 to December 15th, 2026 there was a large usage of ChatGPT agentic coding tools guided entirely by me, and reviewed mostly by me, I have decided to reverse that decision after spending a large amount of time considering the impacts of large scale generative AI and what my subscription was funding, I am sorry for this, I should have done better, I will continue to build and run my automated systems and build my own agentic systems like I had back in 2019-2022 before I ruined my infrastructure during bad point in my life. The basis of this repository dates back to 2021 as you can review its history and related previous generations, AI usage only began in July 2026. I will go through and review everything within CoRE and rewrite back to my old standards and impose a clear policy around and agaisnt agentic tools, how, where, and when they can be implemented and what upstream providers (mostly just internally) are allowed to touch the infra at all.
 
-# TO REWRITE
-
 CoRE Backplane is the declarative source of truth for a solo-operated,
 multi-site private cloud. It contains the Argo CD applications, Helm charts,
 Kustomize overlays, Crossplane APIs, and deployment-specific configuration
