@@ -80,5 +80,8 @@ spec:
     name: {{ printf "%s-k8gb" .Values.globalService.name | squote }}
   strategy:
     type: {{ .Values.k8gb.strategy | squote }}
+    {{ if eq .Values.k8gb.strategy "failover" }}
+    primaryGeoTag: {{ required "k8gb.primaryGeoTag is required for failover strategy" .Values.k8gb.primaryGeoTag | squote }}
+    {{ end }}
     dnsTtlSeconds: {{ .Values.k8gb.dnsTtlSeconds }}
 {{- end }}
