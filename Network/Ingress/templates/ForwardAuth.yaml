@@ -1,15 +1,15 @@
-{{- range $backendIndex, $backend := .Values.backends }}
-{{- if $backend.forwardAuth }}
+{{- range $routeIndex, $route := .Values.routes }}
+{{- if $route.forwardAuth }}
 apiVersion: tf.upbound.io/v1beta1
 kind: Workspace
 metadata:
-  name: '{{ $backend.name }}-forward-auth'
+  name: '{{ $route.name }}-forward-auth'
 spec:
   providerConfigRef:
     name: 'authentik'
   writeConnectionSecretToRef:
     namespace: '{{ $.Release.Namespace }}'
-    name: '{{ $backend.name }}-forward-auth'
+    name: '{{ $route.name }}-forward-auth'
   forProvider:
     source: 'Inline'
     module: | # hcl
@@ -22,16 +22,16 @@ spec:
       }
 
       resource "authentik_provider_proxy" "forward_auth" {
-        name               = "{{ $backend.name }} Forward Auth"
+        name               = "{{ $route.name }} Forward Auth"
         mode               = "forward_single"
-        external_host      = "https://{{ index $backend.hostnames 0 }}"
+        external_host      = "https://{{ index $route.hostnames 0 }}"
         authorization_flow = data.authentik_flow.authorization.id
         invalidation_flow  = data.authentik_flow.invalidation.id
       }
 
       resource "authentik_application" "forward_auth" {
-        name              = "{{ $backend.name }} Forward Auth"
-        slug              = "{{ $backend.name }}-forward-auth"
+        name              = "{{ $route.name }} Forward Auth"
+        slug              = "{{ $route.name }}-forward-auth"
         meta_launch_url   = "blank://blank"
         protocol_provider = authentik_provider_proxy.forward_auth.id
       }
@@ -39,12 +39,12 @@ spec:
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: '{{ $backend.name }}-forward-auth'
+  name: '{{ $route.name }}-forward-auth'
 spec:
   targetRefs:
     - group: 'gateway.networking.k8s.io'
       kind: 'HTTPRoute'
-      name: '{{ $backend.name }}'
+      name: '{{ $route.name }}'
   extAuth:
     failOpen: false
     headersToExtAuth:

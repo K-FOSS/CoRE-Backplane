@@ -1,5 +1,14 @@
 backends:
   - name: homeassistant
+    appProtocols:
+      - gateway.envoyproxy.io/ws
+    endpoint:
+      ip:
+        address: 192.168.11.2
+        port: 8123
+
+routes:
+  - name: homeassistant
     forwardAuth: true
     filters:
       - type: 'ResponseHeaderModifier'
@@ -7,14 +16,41 @@ backends:
           set:
             - name: 'Content-Security-Policy'
               value: 'frame-ancestors ''self'' https://office.mylogin.space'
-    appProtocols:
-      - gateway.envoyproxy.io/ws
     hostnames:
       - home.mylogin.space
-    endpoint:
-      ip:
-        address: 192.168.11.2
-        port: 8123
+    backendRefs:
+      - group: gateway.envoyproxy.io
+        kind: Backend
+        name: homeassistant
+        weight: 1
+
+  - name: augy-pet
+    hostnames:
+      - augy.pet
+    filters:
+      - type: RequestRedirect
+        requestRedirect:
+          scheme: https
+          hostname: mastodon.mylogin.space
+          path:
+            type: ReplaceFullPath
+            replaceFullPath: /@kjones
+          statusCode: 301
+
+  - name: http-filter-main-gw
+    parentRefs:
+      - name: main-gw
+        sectionName: http
+    hostnames:
+      - mylogin.space
+      - '*.mylogin.space'
+      - writemy.codes
+      - '*.writemy.codes'
+    filters:
+      - type: RequestRedirect
+        requestRedirect:
+          scheme: https
+          statusCode: 301
 
 cluster:
   name: k8s

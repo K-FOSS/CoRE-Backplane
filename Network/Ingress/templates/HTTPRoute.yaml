@@ -1,33 +1,37 @@
-{{- range $backendIndex, $backend := .Values.backends }}
-{{- if or (not (hasKey $backend "expose")) $backend.expose }}
+{{- range $routeIndex, $route := .Values.routes }}
+{{- if or (not (hasKey $route "expose")) $route.expose }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: {{ $backend.name }}
+  name: {{ $route.name }}
 
   labels:
     wan-mode: 'public'
 spec:
+  {{- with $route.parentRefs }}
+  parentRefs:
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
       namespace: core-prod
       name: main-gw
+  {{- end }}
   hostnames:
-    {{- range $hostnameIndex, $hostname := $backend.hostnames}}
+    {{- range $hostnameIndex, $hostname := $route.hostnames}}
     - {{ $hostname }}
     {{- end }}
   rules:
-    - backendRefs:
-        - group: gateway.envoyproxy.io
-          kind: Backend
-          name: {{ $backend.name }}
-          weight: 1
-      matches:
+    - matches:
         - path:
             type: PathPrefix
             value: /
-      {{- with $backend.filters }}
+    {{- with $route.backendRefs }}
+      backendRefs:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+      {{- with $route.filters }}
       filters:
         {{- toYaml . | nindent 8 }}
       {{- end }}
