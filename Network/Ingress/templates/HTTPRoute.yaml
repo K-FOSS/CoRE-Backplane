@@ -8,19 +8,19 @@ metadata:
   labels:
     wan-mode: 'public'
 spec:
-  {{- with $route.parentRefs }}
+{{ if $route.parentRefs }}
   parentRefs:
-    {{- toYaml . | nindent 4 }}
-  {{- else }}
+{{ toYaml $route.parentRefs | indent 4 }}
+{{ else }}
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
       namespace: core-prod
       name: main-gw
-  {{- end }}
+{{ end }}
   hostnames:
     {{- range $hostnameIndex, $hostname := $route.hostnames}}
-    - {{ $hostname }}
+    - {{ $hostname | quote }}
     {{- end }}
   rules:
     - matches:
