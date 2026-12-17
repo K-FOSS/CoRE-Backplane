@@ -267,5 +267,20 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
 ---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: anubis-route-backend-{{ $namespace }}
+  namespace: {{ $.Release.Namespace | quote }}
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: {{ $namespace | quote }}
+  to:
+    - group: ''
+      kind: Service
+      name: anubis
+---
 {{- end }}
 {{- end }}
