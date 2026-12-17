@@ -49,6 +49,10 @@ kubeDNS:
       scrapeTimeout: '10s'
       labels: {}
 
+clusterName: ''
+datacenter: ''
+region: ''
+
 # Additive API permissions; these rules do not enable default-deny themselves.
 apiAccessPolicy:
   enabled: true
@@ -1242,9 +1246,37 @@ envoy-gw:
         kubernetes:
           leaderElection:
             disable: false
+          rateLimitDeployment:
+            replicas: 2
+            container:
+              env:
+                - name: REDIS_SOCKET_TYPE
+                  value: tcp
+                - name: REDIS_AUTH
+                  valueFrom:
+                    secretKeyRef:
+                      name: envoy-ratelimit-redis
+                      key: auth
+                - name: REDIS_TLS
+                  value: 'true'
+                - name: REDIS_CLOSE_CONNECTION_ON_READONLY_ERROR
+                  value: 'true'
+                - name: CACHE_KEY_PREFIX
+                  value: 'core:envoy-ratelimit:'
       extensionApis:
         enableEnvoyPatchPolicy: true
         enableBackend: true
+        enableLua: true
+        enableExtensionBackends: true
+      rateLimit:
+        backend:
+          type: Redis
+          redis:
+            urlRef:
+              secretKeyRef:
+                name: envoy-ratelimit-redis
+                key: url
+            tls: {}
       logging:
         encoder: JSON
         level:

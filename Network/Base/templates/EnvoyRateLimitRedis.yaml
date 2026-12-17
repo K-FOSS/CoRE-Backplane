@@ -1,0 +1,23 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: envoy-ratelimit-redis
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: corevault-rootsecrets
+  target:
+    name: envoy-ratelimit-redis
+    template:
+      engineVersion: v2
+      data:
+        url: 'dragonfly.{{ .Values.clusterName }}.{{ .Values.datacenter }}.{{ .Values.region }}.mylogin.space:6379'
+        auth: 'default:{{ "{{" }} .DragonflyPassword {{ "}}" }}'
+  data:
+    - secretKey: DragonflyPassword
+      remoteRef:
+        key: Storage/DragonFly/CoRE/{{ .Values.region }}/{{ .Values.datacenter }}/{{ .Values.clusterName }}/Creds
+        property: Password
