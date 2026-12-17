@@ -44,40 +44,14 @@ Gateway version. The values are copied to the route rule as-is, so validate
 filter compatibility and ordering against the [Gateway API HTTPRoute filter
 documentation](https://gateway-api.sigs.k8s.io/api-types/httproute/#filters).
 
-## Anubis route integration
+## Anubis
 
-The chart runs Anubis in subrequest mode. Add
-`mylogin.space/filter: anubis` to any HTTPRoute to preserve that route's
-existing backendRefs while having Envoy call Anubis before forwarding each
-request. The label-selected `anubis-route-filter` EnvoyExtensionPolicy sends a
-check with the client IP, original URI, method, host, scheme, user agent and
-cookies. It allows Anubis 200 responses, redirects 401 challenge responses to
-the Anubis challenge UI, denies 403 responses, and returns 503 if the callout
-fails or returns an unexpected status. Challenge UI and API traffic under
-`/.within.website` goes directly to Anubis through a dedicated HTTPRoute.
-
-Envoy Gateway Lua and extension backend support must be enabled in Network
-Base for this callout. The Gateway Service uses `externalTrafficPolicy: Local`
-to preserve the client address at Envoy. Anubis challenge state uses the local
-Dragonfly Redis-compatible store on database 94; the signing key is generated
-once and held in an ExternalSecret-managed Kubernetes Secret.
-The Forgejo chart-generated route and its global and K8GB routes carry this
-label so requests are checked before reaching Forgejo.
-
-For routes in namespaces other than the ingress release namespace, add each
-namespace to `anubis.routeNamespaces`. The chart creates a `ReferenceGrant` in
-each listed namespace so Envoy Gateway can apply the Anubis and rate-limit
-selectors there. The initial Forgejo routes share the `core-prod` ingress
-namespace, so they need no grant. Add other route namespaces there once they
-contain selected routes.
-
-This uses Envoy Gateway's Lua extension backend as the fleet-wide alternative
-to the existing Authentik per-route SecurityPolicy and Terraform Workspace.
-Like Authentik forward auth, the policy checks each request before it reaches
-the application; unlike a traditional auth decision, Anubis can return a
-browser challenge and continue the original request after the challenge passes.
-For ordinary identity authentication, keep using `forwardAuth: true` and the
-existing Authentik integration.
+Anubis and its Envoy Gateway extension policy are managed by the
+[Security/Filtering chart](../../Security/Filtering/README.md). Network/Ingress
+provides the Gateway it attaches to; enable Envoy Gateway's Lua extension
+backend in Network/Base. Add `mylogin.space/filter: anubis` to an HTTPRoute to
+opt it in. Keep using `forwardAuth: true` and the Authentik integration for
+ordinary identity authentication.
 
 Global rate limiting is configured through Envoy Gateway's Redis rate-limit
 service and uses site-local Dragonfly with the dedicated key prefix
@@ -94,7 +68,7 @@ across routes or sites has independent limits.
 | `resolvemy.host/gw-ns` | Gateway namespace. |
 | `resolvemy.host/security` | Exposure/authentication mode. |
 | `mylogin.space/rate-limit: standard` | Applies the shared per-client Envoy rate limit. |
-| `mylogin.space/filter: anubis` | Opts a route into Anubis subrequest checks. |
+| `mylogin.space/filter: anubis` | Opts a route into the Security/Filtering Anubis subrequest check. |
 
 Dependencies include Gateway API/Envoy Gateway, Cilium and LoadBalancer
 addresses, cert-manager, DNS/ExternalDNS and Authentik.

@@ -67,7 +67,7 @@ metadata:
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app.kubernetes.io/name: anubis
-    app.kubernetes.io/part-of: core-backplane-ingress
+    app.kubernetes.io/part-of: security-filtering
 spec:
   replicas: {{ .Values.anubis.replicas }}
   selector:
@@ -77,7 +77,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: anubis
-        app.kubernetes.io/part-of: core-backplane-ingress
+        app.kubernetes.io/part-of: security-filtering
       annotations:
         secret.reloader.stakater.com/reload: anubis-signing-key,anubis-policy
     spec:
@@ -153,7 +153,7 @@ metadata:
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app.kubernetes.io/name: anubis
-    app.kubernetes.io/part-of: core-backplane-ingress
+    app.kubernetes.io/part-of: security-filtering
 spec:
   type: ClusterIP
   selector:
@@ -171,7 +171,7 @@ metadata:
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app.kubernetes.io/component: anubis
-    app.kubernetes.io/part-of: core-backplane-ingress
+    app.kubernetes.io/part-of: security-filtering
 spec:
   targetSelectors:
     - group: gateway.networking.k8s.io
@@ -262,9 +262,6 @@ spec:
   from:
     - group: gateway.envoyproxy.io
       kind: EnvoyExtensionPolicy
-      namespace: {{ $.Release.Namespace | quote }}
-    - group: gateway.envoyproxy.io
-      kind: BackendTrafficPolicy
       namespace: {{ $.Release.Namespace | quote }}
   to:
     - group: gateway.networking.k8s.io

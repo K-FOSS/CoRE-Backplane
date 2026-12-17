@@ -79,20 +79,11 @@ not a replacement for Garage key permissions; its upstream
 [access-control documentation](https://github.com/Noooste/garage-ui/blob/main/docs/access-control.md)
 describes that limitation.
 
-Garage's S3 listener serves HTTP, so the chart uses the existing Envoy Gateway
-`main-gw` HTTPS listener to terminate TLS and routes requests to Garage's port
-`3900`. Mimir and Loki connect to
-`observability-garage-s3.core-prod.svc.<cluster-domain>:443`. The HTTPRoute
-matches that FQDN and preserves the SigV4 `Host` value while routing to Garage.
-Its `wan-mode: 'public'` label lets the deployed ExternalDNS controller publish
-the route hostname against the Gateway address; `lan-mode: 'private'` retains
-the private network classification. No alias Service or generated Envoy
-Service name is part of the client endpoint. This follows CoRE-Business AI's
-[Envoy Gateway and HTTPRoute pattern](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AI/templates/Gateway/Gateway.yaml).
-The listener references the exact cert-manager certificate issued by
-[Network/TLS Certificates](../../Network/TLS/Certificates/README.md). Garage
-S3 access remains protected by the operator-generated, bucket-scoped key.
-Garage itself does not terminate TLS; see the operator's
+Garage's S3 listener serves plain HTTP. In-cluster S3 clients connect directly
+to the operator-managed `observability-garage` Service on port `3900`; no S3
+HTTPRoute, Gateway certificate, or Network/Ingress alias Service is used.
+Garage S3 access remains protected by the operator-generated, bucket-scoped
+key. The Garage operator documents the S3 listener's HTTP behavior in its
 [TLS guidance](https://rajsinghtech.github.io/garage-operator/how-to/tls/).
 
 External Secrets Operator generates distinct 32-character random values and
@@ -221,13 +212,10 @@ helm template core-dc1-talos-prod-observability-common-prod Observability/Common
 After reconciliation, verify the generator ExternalSecret and PushSecret are
 Ready, the Vault-backed bootstrap ExternalSecret is ready, GarageCluster is
 Ready, all Garage PVCs are bound, and Garage health reports three nodes with a
-committed layout. Also verify `observability-garage-s3-tls` Certificate Ready,
-the HTTPRoute is `Accepted` with `ResolvedRefs`, the Gateway listener is
-`Programmed`, and the certificate SAN matches the cluster-domain Service FQDN.
-Then reconcile Metrics and Logs. Verify their Garage bucket/key resources and
-User claim readiness, and inspect generated S3 Secret key names without
-printing data. Confirm both clients connect through Envoy Gateway with
-certificate verification enabled.
+committed layout. Then reconcile Metrics and Logs. Verify their Garage
+bucket/key resources and User claim readiness, and inspect generated S3 Secret
+key names without printing data. Confirm both sites connect to their local
+Garage S3 Service on port `3900` over HTTP.
 For Garage UI, verify the `garage-ui` Deployment, ServiceMonitor, HTTPRoute,
 outpost callback route, fail-closed SecurityPolicy, and Authentik Workspace.
 An unauthenticated request to `https://garage-ui.mylogin.space` must redirect

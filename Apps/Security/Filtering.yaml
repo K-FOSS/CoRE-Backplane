@@ -1,0 +1,51 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: core-backplane-security-filtering
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            mylogin.space/tenant: core.mylogin.space
+            resolvemy.host/env: prod
+        values:
+          clusterName: '{{ .name }}'
+          clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+          datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
+          region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
+  template:
+    metadata:
+      name: '{{ .values.clusterName }}-security-filtering'
+      annotations:
+        argocd.argoproj.io/manifest-generate-paths: .
+        argocd.argoproj.io/sync-wave: '2'
+    spec:
+      project: core
+      syncPolicy:
+        syncOptions:
+          - ServerSideApply=true
+          - CreateNamespace=true
+      source:
+        path: Security/Filtering
+        repoURL: 'https://writemy.codes/CoRE/CoRE-Backplane.git'
+        targetRevision: HEAD
+        plugin:
+          name: argocd-lovely-plugin
+          env:
+            - name: LOVELY_HELM_MERGE
+              value: |- # yaml
+                cluster:
+                  name: {{ .values.clusterName }}
+                  domain: {{ .values.clusterDomain }}
+                datacenter: {{ .values.datacenter }}
+                region: {{ .values.region }}
+      destination:
+        server: '{{ .server }}'
+        namespace: core-prod

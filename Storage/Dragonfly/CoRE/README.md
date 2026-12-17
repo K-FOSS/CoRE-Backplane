@@ -36,7 +36,7 @@ interruption is not guaranteed by replica count alone.
 
 ## Persistence and configuration
 
-Dragonfly creates snapshots every 30 minutes in a per-replica `ssd-storage`
+Dragonfly creates snapshots every two hours in a per-replica `ssd-storage`
 PVC mounted at `/data`; the chart default is `30Gi`. The optional `tiering` PVC
 is a separate performance/data-tier volume and is disabled by default. See the [Dragonfly operator snapshot and
 PVC documentation](https://github.com/dragonflydb/dragonfly-operator) and the [Dragonfly SSD tiering
@@ -53,6 +53,14 @@ ephemeral Dragonfly instance with its Memcached-compatible listener enabled.
 The core chart's NetworkPolicy continues to preserve existing port 6379 access.
 See the [Dragonfly configuration reference](https://github.com/dragonflydb/dragonfly#configuration)
 and [Dragonfly Operator repository](https://github.com/dragonflydb/dragonfly-operator).
+
+The Dragonfly pod template uses the supported operator
+[`spec.podMetadata.annotations`](https://pkg.go.dev/github.com/dragonflydb/dragonfly-operator/api/v1alpha1#DragonflySpec)
+field with Stakater Reloader's targeted Secret annotation. Changes to the
+password, S3 credentials, or cert-manager-managed
+`myloginspace-default-certificates` Secret roll the Dragonfly pods so the
+process reloads the updated TLS material. See the
+[Reloader annotation guide](https://docs.stakater.com/reloader/latest/reference/annotations.html).
 
 ## Logical database allocations
 

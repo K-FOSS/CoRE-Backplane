@@ -67,7 +67,7 @@ the module with `failOpen: false` can deny otherwise valid requests.
 | --- | --- | --- |
 | Coraza proxy-Wasm with `EnvoyExtensionPolicy` | Envoy Gateway v1.9 supports OCI Wasm and HTTPRoute attachment. The installed CRD confirms the exact fields. The requested `ghcr.io/corazawaf/coraza-proxy-wasm:main` image is selected, with its resolved manifest digest enforced by the policy. No controller flag, pod sidecar, or routing tier is required. | Selected; smallest route-scoped in-process change. |
 | Coraza native/[dynamic module](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/advanced/dynamic_modules) | Envoy Gateway v1.9 exposes dynamic-module policy fields, but Coraza does not publish a supported Envoy dynamic-module artifact. This would require a custom module/image lifecycle and couple the shared library to Envoy's unstable dynamic-module ABI and exact data-plane build. | Rejected for this phase. |
-| `EnvoyPatchPolicy` | Could inject a filter when extension APIs are insufficient, but patch paths depend on generated xDS names and protobuf structure. Upgrades and route changes can silently invalidate the patch. | Fallback only; unnecessary on v1.10.0. |
+| `EnvoyPatchPolicy` | Could inject a filter when extension APIs are insufficient, but patch paths depend on generated xDS names and protobuf structure. Upgrades and route changes can silently invalidate the patch. | Fallback only; unnecessary on v1.10.1. |
 | Separate [ModSecurity](https://github.com/owasp-modsecurity/ModSecurity#readme)/[BunkerWeb](https://docs.bunkerweb.io/latest/) proxy | Mature alternative inspection engines, but adds another reverse-proxy tier, workload, failure domain, certificate/routing path, and observability surface. | Not implemented. |
 
 The selected API and attachment follow the versioned [Envoy Gateway v1.9 Wasm
@@ -123,7 +123,7 @@ response content into audit output. Before blocking, choose per-route limits;
 blocking mode normally changes oversized-body handling to rejection rather
 than partial inspection.
 
-The v1.10.0 [filter-order implementation](https://github.com/envoyproxy/gateway/blob/v1.10.0/internal/xds/translator/httpfilters.go)
+The v1.10.1 [filter-order implementation](https://github.com/envoyproxy/gateway/blob/v1.10.1/internal/xds/translator/httpfilters.go)
 places external authorization, API-key/basic/OAuth2/JWT authentication, and
 the request buffer before Wasm; the router is last. Therefore a future WAF on
 an Authentik-protected route runs after its authorization filter and before
@@ -210,7 +210,7 @@ to a production application.
    [proxy-cache](https://goharbor.io/docs/2.12.0/administration/configure-proxy-cache/)
    or artifact project, verify the copied digest, and update only
    `waf.image.repository` if the mirror URL differs. Do not create a registry.
-2. In an isolated cluster with Envoy Gateway v1.10.0 and the production CRD,
+2. In an isolated cluster with Envoy Gateway v1.10.1 and the production CRD,
    apply the rendered policy and canary route. Require `Accepted=True` and
    `Programmed=True`, then confirm the Envoy Wasm VM loaded the pinned digest.
 3. Send benign navigation and LibreSpeed telemetry requests. Record baseline
