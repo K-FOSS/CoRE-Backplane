@@ -93,7 +93,9 @@ spec:
               values:
                 clusterName: '{{ .name }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
+                region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
 
 
@@ -125,6 +127,9 @@ spec:
                 env: {{ .values.environment }}
 
                 tenant: {{ .values.tenant }}
+
+                datacenter: {{ .values.datacenter }}
+                region: {{ .values.region }}
 
                 cluster:
                   name: {{ .values.clusterName }}

@@ -26,16 +26,16 @@ Repository and read-only YVR inspection on 2026-10-29 found:
 
 | Item | Repository desired state | Observed YVR state |
 | --- | --- | --- |
-| Envoy Gateway chart/controller | `gateway-helm`/`v1.10.0`; controller `v1.10.0@sha256:c2243d43518bed91d3ed8c2db849a4b7a14ac9b96eb019f2ab104bb1ca8572b1` | `envoyproxy/gateway:v1.9.2` |
+| Envoy Gateway chart/controller | `gateway-helm`/`v1.10.1`; controller `v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd` | `envoyproxy/gateway:v1.9.2` |
 | Envoy data plane | `distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded` | `distroless-v1.39.1` pinned by digest |
 | Extension API | `gateway.envoyproxy.io/v1alpha1` | `EnvoyExtensionPolicy` CRD serves `v1alpha1` with HTTPRoute targets, OCI Wasm, SHA-256 verification, and `failOpen` |
 | Gateway topology | one unmerged data plane per Gateway | `core-prod/main-gw`; the HTTPS listener had 107 attached routes |
 | Log collection | Envoy pods carry `logs=loki-myloginspace` | two YVR Envoy pods had that label; Alloy selects it and adds cluster/site metadata |
 
 The observed values are the historical 2026-10-29 inspection; the repository
-now defines an Envoy Gateway v1.10.0 and Envoy Proxy v1.40.2 upgrade. Before
+now defines an Envoy Gateway v1.10.1 and Envoy Proxy v1.40.2 upgrade. Before
 reconciliation, inspect both sites again, review the upstream
-[v1.10 upgrade notes](https://gateway.envoyproxy.io/news/releases/notes/v1.10.0/),
+[v1.10.1 upgrade notes](https://gateway.envoyproxy.io/news/releases/notes/v1.10.1/),
 and expect existing OIDC sessions to reauthenticate because v1.10 disables
 legacy AES-CBC session-cookie decryption.
 The Gateway Service uses `externalTrafficPolicy: Local`, which preserves the

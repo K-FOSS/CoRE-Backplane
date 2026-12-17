@@ -17,9 +17,10 @@ controller itself is enabled through [Network Base](../Base/README.md).
 
 ## Backend authentication
 
-Each entry in [`values.yaml`](values.yaml) may set `forwardAuth: true`. The
-chart then creates an Envoy Gateway [`SecurityPolicy`](https://gateway.envoyproxy.io/latest/api/gateway_api/extension_types/securitypolicy/)
-targeting that backend's `HTTPRoute`, and an Authentik Terraform
+Each entry under `routes` in [`values.yaml`](values.yaml) may set
+`forwardAuth: true`. The chart then creates an Envoy Gateway
+[`SecurityPolicy`](https://gateway.envoyproxy.io/latest/api/gateway_api/extension_types/securitypolicy/)
+targeting that route, and an Authentik Terraform
 [`Workspace`](https://registry.terraform.io/providers/goauthentik/authentik/latest/docs)
 that creates the matching `forward_single` proxy application. The proxy
 external host is derived from the first backend hostname, while Envoy calls
@@ -42,6 +43,31 @@ containing any Gateway API HTTPRoute filter supported by the installed Envoy
 Gateway version. The values are copied to the route rule as-is, so validate
 filter compatibility and ordering against the [Gateway API HTTPRoute filter
 documentation](https://gateway-api.sigs.k8s.io/api-types/httproute/#filters).
+
+## Anubis route integration
+
+The chart runs Anubis with the Forgejo service as its upstream and routes the
+labeled global Forgejo and K8GB HTTPRoutes through it. The
+`anubis-route-filter` `EnvoyExtensionPolicy` selects only HTTPRoutes labeled
+`mylogin.space/filter: anubis` and overwrites `X-Real-IP` with Envoy's downstream
+client address. The Gateway Service uses `externalTrafficPolicy: Local` to
+preserve the client address at Envoy. Anubis challenge state uses the local
+Dragonfly service's Redis-compatible store on database 94; the signing key is
+generated once and held in an ExternalSecret-managed Kubernetes Secret.
+
+For routes in namespaces other than the ingress release namespace, add each
+namespace to `anubis.routeNamespaces`. The chart creates a `ReferenceGrant` in
+each listed namespace so Envoy Gateway can apply the Anubis and rate-limit
+selectors there. Remove a namespace from that list when it no longer contains
+selected routes.
+
+Global rate limiting is configured through Envoy Gateway's Redis rate-limit
+service and uses site-local Dragonfly with the dedicated key prefix
+`core:envoy-ratelimit:` in its default database. The first route policy is
+per-client at 600 requests per minute in shadow mode, selected by the same
+label. Shadow mode records over-limit decisions without returning 429; review
+traffic and rate-limit metrics before enabling enforcement. This is per-site
+state, so traffic split across both sites has independent counters.
 
 | Label | Meaning |
 | --- | --- |

@@ -55,6 +55,8 @@ routes:
 cluster:
   name: k8s
   domain: cluster.local
+datacenter: ''
+region: ''
 
 tracing:
   # Keep the shared gateway sample rate low; route policies can raise it.
@@ -235,6 +237,22 @@ waf:
     digest: 'sha256:c9f2c0e03038b9961ddb8eb94ffd4dede0acf3ccaa4970255cb241f4c2543ea5'
     crsVersion: '4.14.0'
   policies: []
+
+anubis:
+  # Apply Anubis only to HTTPRoutes carrying this label.
+  enabled: true
+  routeLabel:
+    key: mylogin.space/filter
+    value: anubis
+  # Cross-namespace target selection requires a ReferenceGrant in each target namespace.
+  routeNamespaces: []
+  image:
+    repository: ghcr.io/techarohq/anubis
+    tag: v1.28.2
+    digest: sha256:5fcbce70ee6168be5b226d19bec90111d0acd0daf13028fa06b044cf3ebbbd5f
+  replicas: 2
+  port: 8923
+  stateDatabase: 94
 
 s3-proxy:
   # Default values for s3-proxy.

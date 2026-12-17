@@ -1,0 +1,210 @@
+{{- if .Values.anubis.enabled }}
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: anubis-signing-key
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  length: 64
+  digits: 0
+  symbols: 64
+  symbolCharacters: '0123456789abcdef'
+  noUpper: true
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: anubis-signing-key
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: anubis-signing-key
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: anubis-signing-key
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: anubis-policy
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: corevault-rootsecrets
+  target:
+    name: anubis-policy
+    template:
+      engineVersion: v2
+      data:
+        botPolicy.yaml: |-
+          bots:
+            - import: (data)/meta/default-config.yaml
+          store:
+            backend: valkey
+            parameters:
+              url: "rediss://default:{{ "{{" }} .DragonflyPassword {{ "}}" }}@dragonfly.{{ .Values.cluster.name }}.{{ .Values.datacenter }}.{{ .Values.region }}.mylogin.space:6379/{{ .Values.anubis.stateDatabase }}"
+  data:
+    - secretKey: DragonflyPassword
+      remoteRef:
+        key: Storage/DragonFly/CoRE/{{ .Values.region }}/{{ .Values.datacenter }}/{{ .Values.cluster.name }}/Creds
+        property: Password
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anubis
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app.kubernetes.io/name: anubis
+    app.kubernetes.io/part-of: core-backplane-ingress
+spec:
+  replicas: {{ .Values.anubis.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: anubis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: anubis
+        app.kubernetes.io/part-of: core-backplane-ingress
+      annotations:
+        secret.reloader.stakater.com/reload: anubis-signing-key,anubis-policy
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: anubis
+          image: '{{ .Values.anubis.image.repository }}:{{ .Values.anubis.image.tag }}@{{ .Values.anubis.image.digest }}'
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: {{ .Values.anubis.port }}
+              protocol: TCP
+          env:
+            - name: BIND
+              value: ':{{ .Values.anubis.port }}'
+            - name: TARGET
+              value: 'http://{{ .Values.cluster.name }}-development-forgejo-http.{{ .Release.Namespace }}.svc.{{ .Values.cluster.domain }}:3000'
+            - name: POLICY_FNAME
+              value: /etc/anubis/botPolicy.yaml
+            - name: ED25519_PRIVATE_KEY_HEX
+              valueFrom:
+                secretKeyRef:
+                  name: anubis-signing-key
+                  key: password
+            - name: SERVE_ROBOTS_TXT
+              value: 'true'
+          volumeMounts:
+            - name: policy
+              mountPath: /etc/anubis
+              readOnly: true
+          resources:
+            requests:
+              cpu: '100m'
+              memory: 128Mi
+            limits:
+              cpu: '1'
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+      volumes:
+        - name: policy
+          secret:
+            secretName: anubis-policy
+            items:
+              - key: botPolicy.yaml
+                path: botPolicy.yaml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: anubis
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app.kubernetes.io/name: anubis
+    app.kubernetes.io/part-of: core-backplane-ingress
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: anubis
+  ports:
+    - name: http
+      port: {{ .Values.anubis.port }}
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: anubis-route-filter
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app.kubernetes.io/component: anubis
+    app.kubernetes.io/part-of: core-backplane-ingress
+spec:
+  targetSelectors:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespaces:
+        from: All
+      matchLabels:
+        {{ .Values.anubis.routeLabel.key | quote }}: {{ .Values.anubis.routeLabel.value | quote }}
+  lua:
+    - type: Inline
+      inline: |
+        function envoy_on_request(handle)
+          local address = handle:streamInfo():downstreamRemoteAddress()
+          if address then
+            local ip = address:match("^%[(.-)%]:%d+$") or address:match("^([^:]+):%d+$") or address
+            handle:headers():replace("X-Real-IP", ip)
+          end
+        end
+---
+{{- range $namespace := .Values.anubis.routeNamespaces }}
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: anubis-route-filter
+  namespace: {{ $namespace | quote }}
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: EnvoyExtensionPolicy
+      namespace: {{ $.Release.Namespace | quote }}
+    - group: gateway.envoyproxy.io
+      kind: BackendTrafficPolicy
+      namespace: {{ $.Release.Namespace | quote }}
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+---
+{{- end }}
+{{- end }}
