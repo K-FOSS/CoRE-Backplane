@@ -4,9 +4,10 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: {{ $route.name }}
-
+  {{ with $route.labels }}
   labels:
-    wan-mode: 'public'
+    {{- toYaml . | nindent 4 }}
+  {{ end }}
 spec:
 {{ if $route.parentRefs }}
   parentRefs:

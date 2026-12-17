@@ -10,6 +10,11 @@ spec:
       {{- end }}
 
   mergeType: StrategicMerge
+  # Run label-selected Anubis checks before route-scoped Authentik ext_authz.
+  filterOrder:
+    - name: envoy.filters.http.lua
+      before: envoy.filters.http.ext_authz
+
   shutdown:
     drainTimeout: '120s'
     minDrainDuration: '30s'
