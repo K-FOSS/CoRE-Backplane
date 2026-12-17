@@ -192,6 +192,11 @@ spec:
           local address = handle:streamInfo():downstreamRemoteAddress()
           local ip = address and (address:match("^%[(.-)%]:%d+$") or address:match("^([^:]+):%d+$") or address)
           local headers = handle:headers()
+          local originalUri = headers:get(":path") or "/"
+          local requestPath = originalUri:match("^[^?]*") or originalUri
+          if requestPath == "/.within.website" or requestPath:sub(1, 17) == "/.within.website/" then
+            return
+          end
           if not ip then
             handle:respond({[":status"] = "503"}, "Anubis client address unavailable")
             return
@@ -205,7 +210,6 @@ spec:
           end
 
           local authority = headers:get(":authority")
-          local originalUri = headers:get(":path") or "/"
           local scheme = headers:get("x-forwarded-proto") or "https"
           local requestHeaders = {
             [":method"] = "GET",
