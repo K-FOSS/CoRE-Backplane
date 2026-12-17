@@ -46,3 +46,35 @@ spec:
 
       path: '/outpost.goauthentik.io/auth/envoy'
 {{- end }}
+---
+{{- end }}
+{{- if .Values.jellyfin.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: '{{ .Release.Name }}-jellyfin'
+spec:
+  targetRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: HTTPRoute
+      name: '{{ .Release.Name }}-jellyfin'
+
+  cors:
+    allowOrigins:
+      - 'https://stream.mylogin.space'
+    allowMethods:
+      - 'GET'
+      - 'HEAD'
+      - 'POST'
+      - 'OPTIONS'
+    allowHeaders:
+      - 'accept'
+      - 'authorization'
+      - 'content-type'
+      - 'origin'
+    exposeHeaders:
+      - 'content-length'
+      - 'content-range'
+    maxAge: '600s'
+    allowCredentials: true
+{{- end }}

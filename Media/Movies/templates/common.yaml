@@ -196,4 +196,9 @@ route:
 {{- $_ := mergeOverwrite .Values (include "app-template.hardcodedValues" . | fromYaml) -}}
 
 {{/* Render the templates */}}
+{{- range $routeName, $route := .Values.route }}
+{{- if and $route.enabled (or (not $route.kind) (eq $route.kind "HTTPRoute")) }}
+{{- $_ := set $route "labels" (merge ($route.labels | default dict) (dict "mylogin.space/filter" "anubis")) }}
+{{- end }}
+{{- end }}
 {{ include "bjw-s.common.loader.generate" . }}
