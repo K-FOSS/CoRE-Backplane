@@ -1,0 +1,39 @@
+{{- if .Values.rateLimit.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: route-rate-limit
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app.kubernetes.io/component: rate-limit
+    app.kubernetes.io/part-of: core-backplane-ingress
+spec:
+  targetSelectors:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespaces:
+        from: All
+      matchLabels:
+        {{ .Values.rateLimit.routeLabel.key | quote }}: {{ .Values.rateLimit.routeLabel.value | quote }}
+  rateLimit:
+    global:
+      rules:
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: 0.0.0.0/0
+          limit:
+            requests: {{ .Values.rateLimit.requests }}
+            unit: {{ .Values.rateLimit.unit }}
+          shared: true
+          shadowMode: {{ .Values.rateLimit.shadowMode }}
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: '::/0'
+          limit:
+            requests: {{ .Values.rateLimit.requests }}
+            unit: {{ .Values.rateLimit.unit }}
+          shared: true
+          shadowMode: {{ .Values.rateLimit.shadowMode }}
+{{- end }}

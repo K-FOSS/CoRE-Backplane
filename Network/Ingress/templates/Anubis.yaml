@@ -47,6 +47,9 @@ spec:
         botPolicy.yaml: |-
           bots:
             - import: (data)/meta/default-config.yaml
+          status_codes:
+            CHALLENGE: 200
+            DENY: 403
           store:
             backend: valkey
             parameters:
@@ -96,7 +99,7 @@ spec:
             - name: BIND
               value: ':{{ .Values.anubis.port }}'
             - name: TARGET
-              value: 'http://{{ .Values.cluster.name }}-development-forgejo-http.{{ .Release.Namespace }}.svc.{{ .Values.cluster.domain }}:3000'
+              value: ' '
             - name: POLICY_FNAME
               value: /etc/anubis/botPolicy.yaml
             - name: ED25519_PRIVATE_KEY_HEX
@@ -177,15 +180,72 @@ spec:
         from: All
       matchLabels:
         {{ .Values.anubis.routeLabel.key | quote }}: {{ .Values.anubis.routeLabel.value | quote }}
+  backends:
+    - name: anubis
+      backendRef:
+        name: anubis
+        port: {{ .Values.anubis.port }}
   lua:
     - type: Inline
       inline: |
         function envoy_on_request(handle)
           local address = handle:streamInfo():downstreamRemoteAddress()
-          if address then
-            local ip = address:match("^%[(.-)%]:%d+$") or address:match("^([^:]+):%d+$") or address
-            handle:headers():replace("X-Real-IP", ip)
+          local ip = address and (address:match("^%[(.-)%]:%d+$") or address:match("^([^:]+):%d+$") or address)
+          local headers = handle:headers()
+          if not ip then
+            handle:respond({[":status"] = "503"}, "Anubis client address unavailable")
+            return
           end
+          headers:replace("x-real-ip", ip)
+
+          local cluster = handle:route():metadata():get("anubis")
+          if not cluster then
+            handle:respond({[":status"] = "503"}, "Anubis backend binding unavailable")
+            return
+          end
+
+          local authority = headers:get(":authority")
+          local originalUri = headers:get(":path") or "/"
+          local scheme = headers:get("x-forwarded-proto") or "https"
+          local requestHeaders = {
+            [":method"] = "GET",
+            [":path"] = "/.within.website/x/cmd/anubis/api/check",
+            [":authority"] = authority,
+            ["x-real-ip"] = ip,
+            ["x-forwarded-for"] = ip,
+            ["x-forwarded-host"] = authority,
+            ["x-forwarded-proto"] = scheme,
+            ["x-forwarded-uri"] = originalUri,
+            ["x-forwarded-method"] = headers:get(":method") or "GET",
+            ["user-agent"] = headers:get("user-agent") or "",
+            ["cookie"] = headers:get("cookie") or ""
+          }
+          local ok, responseHeaders = pcall(function()
+            return handle:httpCall(cluster, requestHeaders, nil, 3000)
+          end)
+          if not ok or not responseHeaders then
+            handle:respond({[":status"] = "503"}, "Anubis check failed")
+            return
+          end
+
+          local status = tonumber(responseHeaders[":status"])
+          if status == 200 then
+            return
+          elseif status == 401 then
+            local function encode(value)
+              return (string.gsub(value, "([^%w%-_%.~])", function(char)
+                return string.format("%%%02X", string.byte(char))
+              end))
+            end
+            local location = "/.within.website/?redir=" .. encode(originalUri)
+            handle:respond({[":status"] = "302", ["location"] = location}, "Anubis challenge required")
+            return
+          elseif status == 403 then
+            handle:respond({[":status"] = "403"}, "Denied by Anubis")
+            return
+          end
+
+          handle:respond({[":status"] = "503"}, "Unexpected Anubis response")
         end
 ---
 {{- range $namespace := .Values.anubis.routeNamespaces }}
