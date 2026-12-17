@@ -194,14 +194,14 @@ spec:
           local headers = handle:headers()
           local originalUri = headers:get(":path") or "/"
           local requestPath = originalUri:match("^[^?]*") or originalUri
-          if requestPath == "/.within.website" or requestPath:sub(1, 17) == "/.within.website/" then
-            return
-          end
           if not ip then
             handle:respond({[":status"] = "503"}, "Anubis client address unavailable")
             return
           end
           headers:replace("x-real-ip", ip)
+          if requestPath == "/.within.website" or requestPath:sub(1, 17) == "/.within.website/" then
+            return
+          end
 
           local cluster = handle:route():metadata():get("anubis")
           if not cluster then
