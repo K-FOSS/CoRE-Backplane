@@ -36,12 +36,25 @@ interruption is not guaranteed by replica count alone.
 
 ## Persistence and configuration
 
-Dragonfly creates snapshots every two hours in a per-replica `ssd-storage`
-PVC mounted at `/data`; the chart default is `30Gi`. The optional `tiering` PVC
-is a separate performance/data-tier volume and is disabled by default. See the [Dragonfly operator snapshot and
-PVC documentation](https://github.com/dragonflydb/dragonfly-operator) and the [Dragonfly SSD tiering
-overview](https://www.dragonflydb.io/blog/a-preview-of-dragonfly-ssd-tiering)
-for the upstream behavior.
+Dragonfly creates timestamped `.dfs` snapshot groups in each replica's
+`ssd-storage` PVC mounted at `/data`; the chart default is `10Gi`. The optional
+`tiering` PVC is a separate performance/data-tier volume and is disabled by
+default. Dragonfly does not expire these timestamped files automatically, so
+the chart installs one `dragonfly-snapshot-cleanup-<ordinal>` CronJob for each
+replica. It mounts that replica's `df-dragonfly-core-<ordinal>` claim on the
+same node as the running Dragonfly pod, runs daily at 03:17 UTC, and deletes
+only timestamped `dump-*-*.dfs` groups whose summary file is more than seven
+days old. It removes all shard and summary files in an expired group and keeps
+the newest completed group even if it is older than the retention window. The
+retention and schedule are configurable in `snapshotCleanup` values. The job
+has no Kubernetes API token and runs as the Dragonfly PVC owner. These are
+local recovery snapshots, not independent site backups; protect data that
+needs disaster recovery with a separate backup destination.
+
+See the [Dragonfly operator snapshot and PVC documentation](https://github.com/dragonflydb/dragonfly-operator),
+the [Dragonfly SAVE command](https://www.dragonflydb.io/docs/command-reference/server-management/save),
+and the [Dragonfly SSD tiering overview](https://www.dragonflydb.io/blog/a-preview-of-dragonfly-ssd-tiering)
+for upstream persistence behavior.
 
 The `dragonfly-core` instance serves authenticated, TLS-enabled Redis clients
 on port `6379` and a TLS-enabled Memcached-compatible listener on port `11211`
@@ -70,7 +83,7 @@ they are not global database numbers across clusters.
 
 | Database | Current consumers | Purpose and ownership |
 | --- | --- | --- |
-| `0` | Argo CD, n8n, Grafana Live, Harbor core | Shared default database used by clients that do not expose a database selector. Harbor 1.18.2 requires its core database to remain `0`; do not allocate other new consumers here. |
+| `0` | Argo CD, Grafana Live, Harbor core, Envoy Gateway rate-limit counters | Shared default database used by clients that do not expose a database selector. Envoy uses a dedicated key prefix. Harbor 1.18.2 requires its core database to remain `0`; do not allocate other new consumers here. |
 | `25` | Rspamd | Dedicated mail filtering state. Owned by `Business/Mail` and allocated independently on every Mail target. |
 | `51` | Kamailio TOPOS | Dedicated SIP topology state. Owned by [`Business/AVoIP`](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP) and allocated independently on every AVoIP target. |
 | `52` | Kamailio internal TOPOS | Dedicated topology state for the private Kamailio instance at each AVoIP site where that role is enabled. Owned by [`Business/AVoIP`](https://github.com/K-FOSS/CoRE-Backplane/blob/main/Apps/Business/AVoIP.yaml). |
@@ -86,6 +99,8 @@ they are not global database numbers across clusters.
 | `90` | Forgejo queue | Dedicated Forgejo background-job queue. Owned by `Development`. |
 | `91` | Forgejo cache | Dedicated Forgejo application cache. Owned by `Development`. |
 | `92` | Forgejo sessions | Dedicated Forgejo session store. Owned by `Development`. |
+| `94` | Anubis | Dedicated challenge state. Owned by `Security/Filtering`. |
+| `130` | GitLab Praefect | Dedicated Praefect Redis database. Owned by `Development`. |
 | `132` | Grafana | Dedicated Grafana remote cache. Owned by `Observability/Dashboards`; Grafana Live remains on DB `0`. |
 | `133` | Immich Photos | Dedicated Immich job queue and cache. Owned by `Media/Photos`. |
 | `150` | OpenWebUI cache | Dedicated OpenWebUI application cache. Owned by [`Business/AI`](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AI). |
@@ -94,6 +109,12 @@ they are not global database numbers across clusters.
 | `153` | Dawarich | Dedicated Dawarich queues and processing state. Owned by [`Business/Personal/History`](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Personal/History). |
 | `154` | CoTURN | Dedicated CoTURN allocation/status state. Owned by [`Network/NATPuncher`](https://slop.writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Network/NATPuncher). |
 | `189` | n8n | Dedicated n8n external Redis state. Owned by [`Business/Automation`](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Automation). |
+
+Database `51` remains reserved for the public Kamailio TOPOS allocation in the
+AVoIP chart; the ApplicationSet explicitly assigns `52`, `53`, and `54` to the
+additional internal instances. Together with shared database `0`, the numeric
+allocations above are the current registry for the 256-database `dragonfly-core`
+instances. Database `2` belongs only to Sharing's separate Dragonfly instance.
 
 The [Sharing chart](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/Sharing)
 uses logical database `2` on a separate, chart-owned Dragonfly instance. It is
