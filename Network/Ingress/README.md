@@ -34,10 +34,13 @@ application to be embedded by `https://office.mylogin.space`. The iframe
 allowance is scoped to that hostname; it does not disable the authentication
 policy or permit arbitrary framing.
 
-Backend entries may also provide a `filters` list containing any Gateway API
-HTTPRoute filter supported by the installed Envoy Gateway version. The values
-are copied to the route rule as-is, so validate filter compatibility and
-ordering against the [Gateway API HTTPRoute filter
+`backends` entries define Envoy Gateway `Backend` resources independently of
+`routes`. A route can omit `backendRefs` to create a filter-only HTTPRoute, for
+example the HTTP-to-HTTPS redirect, which is configured in `values.yaml` with
+an HTTP listener `parentRefs` entry. Routes may provide a `filters` list
+containing any Gateway API HTTPRoute filter supported by the installed Envoy
+Gateway version. The values are copied to the route rule as-is, so validate
+filter compatibility and ordering against the [Gateway API HTTPRoute filter
 documentation](https://gateway-api.sigs.k8s.io/api-types/httproute/#filters).
 
 | Label | Meaning |
@@ -48,6 +51,16 @@ documentation](https://gateway-api.sigs.k8s.io/api-types/httproute/#filters).
 
 Dependencies include Gateway API/Envoy Gateway, Cilium and LoadBalancer
 addresses, cert-manager, DNS/ExternalDNS and Authentik.
+
+The shared [EnvoyProxy](templates/EnvoyProxy.yaml) uses `Endpoint` routing so
+Envoy sends requests to ready Service endpoints. The generated LoadBalancer
+Service uses `externalTrafficPolicy: Cluster`, matching the current production
+exposure on both sites. The [Ingress ApplicationSet](../../Apps/Network/Ingress.yaml)
+sets three replicas in DC1 and six in Home1. Keep the Service's client-IP
+affinity and check source-address behavior when changing the external traffic
+policy. Envoy Gateway documents the supported [`Endpoint` routing type](https://gateway.envoyproxy.io/v1.10/api/extension_types/#routingtype).
+After reconciliation, compare the EnvoyProxy spec, generated Service, ready
+replicas, endpoint health, request latency, and 5xx rates at both sites.
 
 The shared EnvoyProxy samples 10% of proxy requests by default and exports
 traces over OTLP/gRPC to the cluster-local `core-collectors-alloy-otlp` Service
