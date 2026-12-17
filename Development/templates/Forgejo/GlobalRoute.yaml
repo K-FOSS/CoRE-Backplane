@@ -16,6 +16,16 @@ spec:
   rules:
     - matches:
         - path:
+            type: PathPrefix
+            value: /.within.website
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: anubis
+          namespace: core-prod
+          port: 8923
+    - matches:
+        - path:
             type: 'PathPrefix'
             value: '/'
       backendRefs:
@@ -44,6 +54,16 @@ spec:
   hostnames:
     - {{ $k8gbHostname | squote }}
   rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /.within.website
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: anubis
+          namespace: core-prod
+          port: 8923
     - matches:
         - path:
             type: 'PathPrefix'
