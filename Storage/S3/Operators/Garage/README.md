@@ -9,14 +9,14 @@ The Garage cluster for observability is defined separately in
 
 The ApplicationSet selects the `core-dc1-talos-prod` (DC1/YXL) and
 `core-home1-talos-prod` (Home1/YVR) bare-metal infrastructure clusters and
-installs the pinned upstream operator chart `0.9.0` into
+installs the pinned upstream operator chart `0.9.9` into
 `garage-operator-system`. It watches `core-prod` and `core-testing` for Garage
 custom resources. The chart's [namespace-scoped watch setting](https://rajsinghtech.github.io/garage-operator/reference/helm/)
 also renders a Role and RoleBinding in each watched namespace. The operator
 chart is published by the
 [Garage Kubernetes Operator project](https://github.com/rajsinghtech/garage-operator)
-as an OCI artifact. Chart version `0.9.0` is pinned; its OCI digest is
-`sha256:b42209895a946ab4977d9f9e0702e22a3f61b2337bde87fbaa6789a5cfea3659`.
+as an OCI artifact. Chart version `0.9.9` is pinned; its OCI digest is
+`sha256:6be403ffdfc88e408da324f7dc550bc73a2c25a436e8597f482b5cd4de8d0ccd`.
 The operator image and Garage `v2.4.1` image are pinned by digest in
 [values.yaml](values.yaml).
 The pinned chart does not expose a Deployment revision-history value. Lovely
@@ -39,7 +39,7 @@ GarageCluster, GarageBucket and GarageKey resources deliberately before
 removing the controller; retain and recover the Longhorn PVCs separately.
 
 The chart enables the operator's authenticated
-[ServiceMonitor and bundled Grafana dashboard](https://github.com/rajsinghtech/garage-operator/blob/v0.9.0/docs/how-to/monitoring.md).
+[ServiceMonitor and bundled Grafana dashboard](https://github.com/rajsinghtech/garage-operator/blob/v0.9.9/docs/how-to/monitoring.md).
 The dashboard ConfigMap is placed in `core-prod`, where the Grafana sidecar
 discovers it. A narrowly scoped ClusterRoleBinding permits the target cluster's
 central Alloy collector to read only the operator's non-resource `/metrics`
