@@ -236,6 +236,8 @@ spec:
                 clusterName: '{{ .name }}'
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                datacenter: '{{ index .metadata.labels "resolvemy.host/dc" }}'
+                region: '{{ index .metadata.labels "topology.kubernetes.io/region" }}'
                 tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
 
   syncPolicy:
@@ -266,6 +268,9 @@ spec:
               value: |- # yaml
                 {{- $parts := split ":" .server }}
                 {{- $hostname := split "//" $parts._1 }}
+                clusterName: {{ .values.clusterName }}
+                datacenter: {{ .values.datacenter }}
+                region: {{ .values.region }}
                 cilium:
                   nodePort:
                     # -- Enable the Cilium NodePort service implementation.

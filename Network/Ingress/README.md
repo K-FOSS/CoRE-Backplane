@@ -46,42 +46,63 @@ documentation](https://gateway-api.sigs.k8s.io/api-types/httproute/#filters).
 
 ## Anubis route integration
 
-The chart runs Anubis with the Forgejo service as its upstream and routes the
-labeled global Forgejo and K8GB HTTPRoutes through it. The
-`anubis-route-filter` `EnvoyExtensionPolicy` selects only HTTPRoutes labeled
-`mylogin.space/filter: anubis` and overwrites `X-Real-IP` with Envoy's downstream
-client address. The Gateway Service uses `externalTrafficPolicy: Local` to
-preserve the client address at Envoy. Anubis challenge state uses the local
-Dragonfly service's Redis-compatible store on database 94; the signing key is
-generated once and held in an ExternalSecret-managed Kubernetes Secret.
+The chart runs Anubis in subrequest mode. Add
+`mylogin.space/filter: anubis` to any HTTPRoute to preserve that route's
+existing backendRefs while having Envoy call Anubis before forwarding each
+request. The label-selected `anubis-route-filter` EnvoyExtensionPolicy sends a
+check with the client IP, original URI, method, host, scheme, user agent and
+cookies. It allows Anubis 200 responses, redirects 401 challenge responses to
+the Anubis challenge UI, denies 403 responses, and returns 503 if the callout
+fails or returns an unexpected status. Challenge UI and API traffic under
+`/.within.website` goes directly to Anubis through a dedicated HTTPRoute.
+
+Envoy Gateway Lua and extension backend support must be enabled in Network
+Base for this callout. The Gateway Service uses `externalTrafficPolicy: Local`
+to preserve the client address at Envoy. Anubis challenge state uses the local
+Dragonfly Redis-compatible store on database 94; the signing key is generated
+once and held in an ExternalSecret-managed Kubernetes Secret.
+The Forgejo chart-generated route and its global and K8GB routes carry this
+label so requests are checked before reaching Forgejo.
 
 For routes in namespaces other than the ingress release namespace, add each
 namespace to `anubis.routeNamespaces`. The chart creates a `ReferenceGrant` in
 each listed namespace so Envoy Gateway can apply the Anubis and rate-limit
-selectors there. Remove a namespace from that list when it no longer contains
-selected routes.
+selectors there. The initial Forgejo routes share the `core-prod` ingress
+namespace, so they need no grant. Add other route namespaces there once they
+contain selected routes.
+
+This uses Envoy Gateway's Lua extension backend as the fleet-wide alternative
+to the existing Authentik per-route SecurityPolicy and Terraform Workspace.
+Like Authentik forward auth, the policy checks each request before it reaches
+the application; unlike a traditional auth decision, Anubis can return a
+browser challenge and continue the original request after the challenge passes.
+For ordinary identity authentication, keep using `forwardAuth: true` and the
+existing Authentik integration.
 
 Global rate limiting is configured through Envoy Gateway's Redis rate-limit
 service and uses site-local Dragonfly with the dedicated key prefix
-`core:envoy-ratelimit:` in its default database. The first route policy is
-per-client at 600 requests per minute in shadow mode, selected by the same
-label. Shadow mode records over-limit decisions without returning 429; review
-traffic and rate-limit metrics before enabling enforcement. This is per-site
-state, so traffic split across both sites has independent counters.
+`core:envoy-ratelimit:` in its default database. Routes labeled
+`mylogin.space/rate-limit: standard` receive an enforced limit of 600 requests
+per client IP per minute per route. The Forgejo global and K8GB routes use this
+label alongside the Anubis selector. Requests over the limit receive HTTP 429.
+Each route has its own bucket, and counters are per-site, so traffic split
+across routes or sites has independent limits.
 
 | Label | Meaning |
 | --- | --- |
 | `resolvemy.host/gw` | Gateway name. |
 | `resolvemy.host/gw-ns` | Gateway namespace. |
 | `resolvemy.host/security` | Exposure/authentication mode. |
+| `mylogin.space/rate-limit: standard` | Applies the shared per-client Envoy rate limit. |
+| `mylogin.space/filter: anubis` | Opts a route into Anubis subrequest checks. |
 
 Dependencies include Gateway API/Envoy Gateway, Cilium and LoadBalancer
 addresses, cert-manager, DNS/ExternalDNS and Authentik.
 
 The shared [EnvoyProxy](templates/EnvoyProxy.yaml) uses `Endpoint` routing so
 Envoy sends requests to ready Service endpoints. The generated LoadBalancer
-Service uses `externalTrafficPolicy: Cluster`, matching the current production
-exposure on both sites. The [Ingress ApplicationSet](../../Apps/Network/Ingress.yaml)
+Service uses `externalTrafficPolicy: Local` to preserve the original client
+address for Anubis and client IP rate limits. The [Ingress ApplicationSet](../../Apps/Network/Ingress.yaml)
 sets three replicas in DC1 and six in Home1. Keep the Service's client-IP
 affinity and check source-address behavior when changing the external traffic
 policy. Envoy Gateway documents the supported [`Endpoint` routing type](https://gateway.envoyproxy.io/v1.10/api/extension_types/#routingtype).
