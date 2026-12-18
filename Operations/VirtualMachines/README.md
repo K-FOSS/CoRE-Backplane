@@ -47,7 +47,10 @@ certificate authentication because the Kubernetes API server does not present
 a client certificate; the API server still verifies the webhook server against
 the cert-manager-injected CA. Without that flag, API server logs report
 `remote error: tls: certificate required` and `failurePolicy: Ignore` silently
-allows unmodified launcher Pods. K3s does not receive these resources.
+allows unmodified launcher Pods. The injector Deployment requests `100m` CPU,
+reserving scheduler capacity for admission bursts without treating the
+low-volume webhook as a large control-plane workload. K3s does not receive
+these resources.
 
 The local [integration template](templates/NetworkResourcesInjectorIntegration.yaml)
 grants read access to NADs, creates a self-signed webhook certificate in
