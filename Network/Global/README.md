@@ -5,7 +5,7 @@ registered production infrastructure clusters. The owning
 [`Apps/Network/Global.yaml`](../../Apps/Network/Global.yaml) ApplicationSet
 injects the unique `home1` and `dc1` geotags and selects only registered CoRE
 bare-metal infrastructure clusters. Argo CD renders the pinned
-[k8gb chart v1.0.0](https://github.com/k8gb-io/k8gb/tree/v1.0.0/chart/k8gb),
+[k8gb chart v1.1.0](https://github.com/k8gb-io/k8gb/tree/v1.1.0/chart/k8gb),
 which installs the controller, its CRDs, and its local CoreDNS component in
 the `k8gb` namespace. The chart owns that namespace and creates it at sync wave
 `-2` so namespaced RBAC resources have a namespace before they reconcile.
@@ -33,7 +33,7 @@ stack routes configured zones to it when dnsdist is enabled.
 K8GB's per-cluster geo tags identify participating clusters, but do not by
 themselves select a geographically close cluster. The current application
 strategies return both endpoints with `roundRobin` or pin to a primary with
-`failover`. K8GB's [`GeoIP` strategy](https://www.k8gb.io/v1.0.0/strategy/)
+`failover`. K8GB's [`GeoIP` strategy](https://www.k8gb.io/v1.1.0/strategy/)
 requires a specially prepared GeoIP database and a resolver that supplies ECS.
 This is distinct from site-local IP anycast, where network routing selects the
 site that receives a shared service address.
