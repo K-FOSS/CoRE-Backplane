@@ -1,5 +1,5 @@
 {{- range $routeIndex, $route := .Values.routes }}
-{{- if or (not (hasKey $route "expose")) $route.expose }}
+{{- if and (or (not (hasKey $route "expose")) $route.expose) (or (not (hasKey $route "datacenter")) (eq $route.datacenter $.Values.datacenter)) }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -25,12 +25,16 @@ spec:
     {{- end }}
   rules:
     - matches:
+      {{- if $route.matches }}
+        {{- toYaml $route.matches | nindent 8 }}
+      {{- else }}
         - path:
             type: PathPrefix
             value: /
+      {{- end }}
     {{- with $route.backendRefs }}
       backendRefs:
-        {{- toYaml . | nindent 8 }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
     {{- end }}
       {{- with $route.filters }}
       filters:

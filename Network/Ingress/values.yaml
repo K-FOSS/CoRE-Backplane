@@ -37,6 +37,22 @@ routes:
             replaceFullPath: /@kjones
           statusCode: 301
 
+  # Let Bluesky resolve augy.pet as a handle through its PDS while keeping
+  # the existing redirect for every other path. Tranquil is deployed in Home1.
+  - name: augy-pet-atproto-did
+    datacenter: home1
+    hostnames:
+      - augy.pet
+    matches:
+      - path:
+          type: Exact
+          value: /.well-known/atproto-did
+    backendRefs:
+      - group: ''
+        kind: Service
+        name: '{{ .Values.cluster.name }}-business-social-fediverse-prod-tranquil'
+        port: 3000
+
   - name: http-filter-main-gw
     parentRefs:
       - name: main-gw

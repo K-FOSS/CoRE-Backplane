@@ -51,7 +51,8 @@ Anubis and its Envoy Gateway extension policy are managed by the
 provides the Gateway it attaches to; enable Envoy Gateway's Lua extension
 backend in Network/Base. Add `mylogin.space/filter: anubis` to an HTTPRoute to
 opt it in. Keep using `forwardAuth: true` and the Authentik integration for
-ordinary identity authentication.
+ordinary identity authentication. The shared EnvoyProxy orders Lua before
+`ext_authz`, so Anubis runs before route-scoped Authentik forward auth.
 
 Global rate limiting is configured through Envoy Gateway's Redis rate-limit
 service and uses site-local Dragonfly with the dedicated key prefix
