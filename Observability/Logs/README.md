@@ -130,6 +130,65 @@ uses region `garage`, HTTPS through the
 `observability-garage-s3` route, and path-style addressing. The schema remains
 TSDB `v13` from `2024-04-01`, prefix `loki_index_`, with a 24-hour period.
 
+## Native OTLP ingestion and mapping
+
+The pinned Loki chart `6.46.0` deploys Loki `3.5.7`. That version supports the
+native OTLP write endpoint and structured metadata with the existing TSDB `v13`
+schema. `allow_structured_metadata` remains enabled. This change keeps the
+existing schema period and storage layout; it does not rewrite historical data.
+The pinned chart gateway includes `/otlp/v1/logs` routing to the distributor;
+the local `loki-core` Service continues to select gateway pods on port `3100`.
+See the [Loki OTLP ingestion guide](https://grafana.com/docs/loki/latest/send-data/otel/),
+the [native OTLP versus Loki exporter format](https://grafana.com/docs/loki/latest/send-data/otel/native_otlp_vs_loki_exporter/),
+and the [6.46.0 chart changelog](https://github.com/grafana/loki/blob/helm-loki-6.46.0/production/helm/loki/CHANGELOG.md).
+
+The central Alloy processor sends logs to the site's `loki-core` service at
+`http://loki-core.core-prod.svc.<cluster-domain>:3100/otlp`. Alloy's
+`otelcol.exporter.otlphttp` appends `/v1/logs`; `X-Scope-OrgID` remains the
+ApplicationSet-injected tenant (`core`). The Cilium Global Service keeps local
+site affinity and remote endpoint failover. Metrics and traces retain their
+existing exporters and paths.
+
+The `limits_config.otlp_config.resource_attributes` mapping ignores Loki's
+default OTLP index-label list and selects four labels explicitly:
+
+| OTLP resource attribute | Loki index label | Use |
+| --- | --- | --- |
+| `cluster` | `cluster` | Source cluster selection and cross-site identity. |
+| `dc` | `dc` | Datacenter selection retained by existing dashboards. |
+| `k8s.namespace.name` | `k8s_namespace_name` | Namespace selection. Loki normalizes dots to underscores. |
+| `service.name` | `service_name` | Stable workload/service identity and dashboard grouping. |
+
+All other resource attributes, instrumentation scope attributes, and log
+attributes remain structured metadata. This includes `k8s.cluster.name`,
+`k8s.pod.name`, `k8s.pod.uid`, `k8s.container.name`, `k8s.node.name`, and
+deployment/statefulset/daemonset/job/cronjob names. `service.name` preserves an
+existing source value; otherwise Alloy derives it from deployment, statefulset,
+daemonset, job, cronjob, pod, then container name. Pod and node names stay
+structured metadata to avoid adding high-cardinality stream labels; the Cilium
+dashboard filters node through `k8s_node_name` after the indexed stream
+selector. Cilium JSON `level` maps to OTel severity numbers TRACE=1, DEBUG=5,
+INFO=9, WARN=13, ERROR=17, and FATAL=21. The line body remains unchanged.
+
+For example, a new Cilium query filters indexed cluster and namespace labels,
+then structured node and severity metadata and the original message body:
+
+```logql
+{cluster="core-home1-talos-prod", dc="home1", k8s_namespace_name="kube-system", service_name="cilium"} | k8s_node_name="hpc3" | severity_text="info" |= "Starting GC"
+```
+
+Legacy entries remain queryable in the existing `core` tenant. They keep the
+`exporter="OTLP"` label and JSON envelope produced by the old Loki exporter;
+the dashboard's historical panel uses:
+
+```logql
+{exporter="OTLP"} | json | line_format "{{.body}}"
+```
+
+Historical entries are not converted or reindexed. Their previous labels and
+wrapped body remain as stored, while new entries use the native labels,
+structured metadata, and raw body.
+
 This is a fresh store, matching the Mimir Garage cutover. Existing MinIO
 buckets and Loki objects are not copied, queried, or deleted. MinIO resources
 created by the previous `User` Composition use orphan retention; inspect them
@@ -241,8 +300,10 @@ The route uses an Envoy Gateway `BackendTrafficPolicy` that prefers local-zone
 Loki gateway endpoints, actively checks `/ready`, and passively ejects
 endpoints returning repeated 5xx responses before falling back to
 Cilium-synchronized remote endpoints. The existing JWT SecurityPolicy remains
-required. K8GB's current `roundRobin` strategy is unchanged because K8GB does
-not provide zone-local DNS selection without GeoIP/EDNS0 configuration.
+required. The K8GB GSLB uses `failover` with the site's datacenter geotag as
+`primaryGeoTag`, so each site's DNS answer prefers its own healthy Loki route
+and falls back to the peer when local Loki is unavailable. This is site-primary
+failover; GeoIP/EDNS-based client location selection remains deferred.
 
 Resolve the ignored dependency locally and render both fleet roles:
 
