@@ -1,4 +1,24 @@
-# CoRE/CoRE-Backplane Vault
+# CoRE-Backplane Hashicorp/CoreVault Stack
+
+This stack runs CoreVault, the transit-seal provider for the shared Vault
+service. The [CoreVault ApplicationSet](../../Apps/Hashicorp/CoreVault.yaml)
+owns its deployments; see the [Vault stack](../Vault/README.md) for the
+dependent service and recovery sequence.
+
+## Monitoring and verification
+
+CoreVault exports [Prometheus telemetry](https://developer.hashicorp.com/vault/docs/internals/telemetry/enable-telemetry)
+on TCP 8203 of each server pod. Its [PodMonitor](templates/PodMonitor.yaml)
+scrapes `/v1/sys/metrics?format=prometheus` through Alloy into Mimir. The
+listener allows unauthenticated metrics access within the pod network, and no
+Service or public route exposes port 8203. The Vault release's
+[upstream Grafana dashboards](../Vault/README.md#operational-verification)
+also show CoreVault when its job is selected. Verify the PodMonitor target,
+`vault_core_unsealed` series, and dashboard job selection after rollout. The
+StatefulSet uses `OnDelete`, so the listener configuration requires a planned
+pod replacement.
+
+## Bootstrap and recovery
 
 From ArgoCD or other web management plane run
 

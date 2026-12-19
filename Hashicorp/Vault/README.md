@@ -111,6 +111,27 @@ update alone does not switch a running pod from Consul to Raft.
 
 ## Operational verification
 
+Vault exports [Prometheus telemetry](https://developer.hashicorp.com/vault/docs/internals/telemetry/enable-telemetry)
+on a pod-only listener at TCP 8203. The listener permits unauthenticated
+`/v1/sys/metrics?format=prometheus` requests; it is not included in a Vault
+Service or public route. The [PodMonitor](templates/PodMonitor.yaml), using the
+[Prometheus Operator API](https://prometheus-operator.dev/docs/api-reference/api/#monitoring.coreos.com/v1.PodMonitor), selects
+the server pods in this release and is discovered by the clustered Alloy
+gateway, which sends metrics to Mimir. The [dashboard ConfigMap](templates/Dashboards.yaml)
+imports pinned revision 1 of Grafana's [Vault Lite](https://grafana.com/grafana/dashboards/26039-hashicorp-vault-lite/)
+and [Vault Overview](https://grafana.com/grafana/dashboards/25314-vault-overview/)
+dashboards into the Infrastructure folder. These dashboards cover both Vault
+and CoreVault through their job and instance variables. The dashboard importer
+downloads the pinned JSON at import time, so Grafana must reach grafana.com.
+Metrics can expose operational details to pods that can reach port 8203; keep
+that port out of Services and public routes.
+
+After a rollout, check the PodMonitor target and `vault_core_unsealed` in
+Mimir, then select the site and Vault job in Grafana and inspect the health and
+request panels. The Vault StatefulSet uses `OnDelete`; a changed listener
+configuration takes effect only when its pod is deliberately replaced. Follow
+the migration and Raft recovery procedure above before replacing that pod.
+
 After migration, verify that YXL reports Raft storage, its single member is
 healthy, the leader is stable, and transit auto-unseal works. Read and write a
 representative non-secret test value through the Vault API, verify the

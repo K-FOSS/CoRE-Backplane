@@ -192,6 +192,12 @@ vault:
     # This should be a YAML map of the labels to apply to the server pods
     extraLabels: {}
 
+    # The telemetry listener is scraped directly from the pod; no Service exposes it.
+    extraPorts:
+      - name: 'metrics'
+        containerPort: 8203
+        protocol: 'TCP'
+
     # Extra annotations to attach to the server pods
     # This can either be YAML or a YAML-formatted multi-line templated string map
     # of the annotations to apply to the server pods
@@ -338,6 +344,19 @@ vault:
           tls_disable = 1
           address = "[::]:8200"
           cluster_address = "[::]:8201"
+        }
+
+        listener "tcp" {
+          tls_disable = 1
+          address = "[::]:8203"
+          telemetry {
+            unauthenticated_metrics_access = true
+          }
+        }
+
+        telemetry {
+          prometheus_retention_time = "60s"
+          disable_hostname = true
         }
 
         storage "consul" {
