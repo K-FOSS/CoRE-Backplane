@@ -47,6 +47,13 @@ without a path. See the [K8GB HTTPRoute resource reference](https://www.k8gb.io/
 and [Authentik base URL
 documentation](https://docs.goauthentik.io/install-config/configuration/#authentik_web__base_url).
 
+The ApplicationSet sets `authentik.listen.trusted_proxy_cidrs` to the cluster's
+`cluster.kubernetes.io/pod-cidr-v4` annotation. The Cluster Composition derives
+that annotation from the configured pod network, so Authentik accepts forwarded
+headers only from in-cluster pod addresses rather than all RFC1918 networks.
+This setting applies to the Authentik Server; see its [reverse proxy
+documentation](https://docs.goauthentik.io/install-config/reverse-proxy/).
+
 Both the primary and K8GB Authentik HTTPRoutes add the
 `Strict-Transport-Security: max-age=31536000; includeSubDomains` response
 header at Envoy Gateway. The header is emitted only on HTTPS Gateway routes;
