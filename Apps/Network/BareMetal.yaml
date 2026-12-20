@@ -18,6 +18,7 @@ spec:
           clusterName: '{{ .name }}'
           environment: prod
           tenant: '{{ index .metadata.labels "mylogin.space/tenant" }}'
+          podCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/pod-cidr-v4" }}'
 
 
   template:
@@ -44,6 +45,11 @@ spec:
             - name: LOVELY_HELM_MERGE
               value: |- # yaml
                 hub: false
+                stack:
+                  smee:
+                    trustedProxies: {{ .values.podCIDRv4 | splitList "," | toJson }}
+                  hegel:
+                    trustedProxies: {{ .values.podCIDRv4 | splitList "," | toJson }}
 
 
       destination:

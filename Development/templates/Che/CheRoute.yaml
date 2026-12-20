@@ -1,4 +1,33 @@
 {{ if .Values.che.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: che-gw
+  namespace: eclipse-che
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+    - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+    - name: gateway-http
+      port: 8080
+      protocol: TCP
+      targetPort: 8080
+      appProtocol: kubernetes.io/ws
+    - name: gateway-kube-authz
+      port: 8089
+      protocol: TCP
+      targetPort: 8089
+  selector:
+    app.kubernetes.io/component: che-gateway
+    app.kubernetes.io/instance: che
+    app.kubernetes.io/managed-by: che-operator
+    app.kubernetes.io/name: che
+    app.kubernetes.io/part-of: che.eclipse.org
+  sessionAffinity: None
+  type: ClusterIP
+---
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: HTTPRoute
 metadata:
@@ -24,7 +53,7 @@ spec:
     - backendRefs:
         - group: ''
           kind: Service
-          name: che-gateway
+          name: che-gw
           port: 8080
           weight: 1
 

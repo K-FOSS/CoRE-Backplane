@@ -96,7 +96,7 @@ latency, success rates, and connections; Upstream and Downstream provide
 focused traffic views. These dashboards do not enumerate Kubernetes HTTPRoutes
 as route objects.
 
-The pinned [Cilium 1.20.5 Helm chart](https://github.com/cilium/cilium/tree/v1.20.5/install/kubernetes/cilium)
+The pinned [Cilium 1.20.6 Helm chart](https://github.com/cilium/cilium/tree/v1.20.6/install/kubernetes/cilium)
 is the source for its upstream agent, Operator, and Hubble dashboards. The
 agent dashboard and its PodMonitor were already enabled. The Operator
 PodMonitor and dashboard are now enabled as well. On DC1, where the
@@ -168,7 +168,7 @@ ConfigMap after reconciliation.
 
 The Cilium agent CPU request is set to `128m` with `cilium.resources.requests.cpu`;
 this chart value configures the agent container's resource requests in the pinned
-[Cilium 1.20.4 chart values](https://github.com/cilium/cilium/blob/v1.20.4/install/kubernetes/cilium/values.yaml).
+[Cilium 1.20.6 chart values](https://github.com/cilium/cilium/blob/v1.20.6/install/kubernetes/cilium/values.yaml).
 The YVR `core-home1-talos-prod` ApplicationSet entry sets the Cilium agent
 memory request to `512Mi` and memory limit to `4Gi`. The YXL
 `core-dc1-talos-prod` entry sets `1Gi` requested and `2Gi` limited memory,
