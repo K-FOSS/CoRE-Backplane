@@ -43,6 +43,7 @@ spec:
           "goauthentik.io/providers/oauth2/scope-email",
           "goauthentik.io/providers/oauth2/scope-openid",
           "goauthentik.io/providers/oauth2/scope-profile",
+          "goauthentik.io/providers/oauth2/scope-entitlements",
         ]
       }
 
@@ -86,5 +87,15 @@ spec:
         meta_launch_url   = local.external_url
         open_in_new_tab   = true
         protocol_provider = authentik_provider_oauth2.harbor.id
+      }
+
+      data "authentik_group" "server-admins" {
+        name = "Server Admins"
+      }
+
+      resource "authentik_policy_binding" "server-admins" {
+        target = authentik_application.harbor.uuid
+        group  = data.authentik_group.server-admins.id
+        order  = 0
       }
 {{- end }}
