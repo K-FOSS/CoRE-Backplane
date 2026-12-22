@@ -40,3 +40,13 @@ spec:
         group             = "{{ .Values.datacenter }}-{{ .Values.cluster.name }}"
         protocol_provider = authentik_provider_proxy.forward-auth.id
       }
+
+      data "authentik_group" "server-admins" {
+        name = "Server Admins"
+      }
+
+      resource "authentik_policy_binding" "group-gate" {
+        target = authentik_application.forward-auth.uuid
+        group  = data.authentik_group.server-admins.id
+        order  = 0
+      }
