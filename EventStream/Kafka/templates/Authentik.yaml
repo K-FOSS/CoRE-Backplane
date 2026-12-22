@@ -30,6 +30,7 @@ spec:
           "goauthentik.io/providers/oauth2/scope-email",
           "goauthentik.io/providers/oauth2/scope-openid",
           "goauthentik.io/providers/oauth2/scope-profile",
+          "goauthentik.io/providers/oauth2/scope-entitlements",
         ]
       }
 
@@ -111,6 +112,15 @@ spec:
         protocol_provider = authentik_provider_oauth2.kafka_ui.id
       }
 
+      data "authentik_group" "server-admins" {
+        name = "Server Admins"
+      }
+
+      resource "authentik_policy_binding" "server-admins" {
+        target = authentik_application.kafka_ui.uuid
+        group  = data.authentik_group.server-admins.id
+        order  = 0
+      }
       {{- end }}
 
       output "client_id" {
