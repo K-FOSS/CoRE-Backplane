@@ -158,6 +158,7 @@ spec:
               values:
                 clusterName: '{{ .name }}'
                 clusterDomain: '{{ index .metadata.labels "cluster.kubernetes.io/domain" }}'
+                clusterDNS: '{{ default "" (index .metadata.annotations "cluster.kubernetes.io/kubernetes-dns") }}'
                 podCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/pod-cidr-v4" }}'
                 serviceCIDRv4: '{{ index .metadata.annotations "cluster.kubernetes.io/service-cidr-v4" }}'
                 environment: '{{ index .metadata.labels "resolvemy.host/env" }}'
@@ -493,6 +494,17 @@ spec:
                 forgejoRunner:
                   enabled: {{ .values.forgejo.runners }}
                   namespace: 'core-development-{{ .values.environment }}'
+                  dnsPolicy: 'None'
+                  dnsConfig:
+                    nameservers:
+                      - '{{ .values.clusterDNS }}'
+                    searches:
+                      - 'core-development-{{ .values.environment }}.svc.{{ .values.clusterDomain }}'
+                      - 'svc.{{ .values.clusterDomain }}'
+                      - '{{ .values.clusterDomain }}'
+                    options:
+                      - name: 'ndots'
+                        value: '0'
                 {{- if eq .values.region "yxl" }}
                   replicaCount: 1
                   affinity:

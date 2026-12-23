@@ -33,7 +33,7 @@ pull-request lifecycle tests. There is not yet a repository-wide CI workflow or
 automated staging environment.
 
 AVoIP SMS provider credential mappings are owned by the
-[AVoIP ApplicationSet](https://slop.writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Apps/Business/AVoIP.yaml);
+[AVoIP ApplicationSet](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Backplane/src/branch/main/Apps/Business/AVoIP.yaml);
 see the [business operations guide](../Apps/Business/README.md#avoip) for the
 Twilio Vault field mapping and rollout order.
 

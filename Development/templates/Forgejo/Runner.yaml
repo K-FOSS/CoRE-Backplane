@@ -149,6 +149,9 @@ spec:
         secret.reloader.stakater.com/reload: 'forgejo-runner-{{ .name }}'
     spec:
       automountServiceAccountToken: false
+      dnsPolicy: {{ $.Values.forgejoRunner.dnsPolicy | quote }}
+      dnsConfig:
+{{ toYaml $.Values.forgejoRunner.dnsConfig | indent 8 }}
       terminationGracePeriodSeconds: 172830
 {{- with $.Values.forgejoRunner.affinity }}
       affinity:
