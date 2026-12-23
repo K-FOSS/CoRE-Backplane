@@ -281,7 +281,7 @@ use `/registries/<id>` and `/projects/<id>` respectively.
 
 Forgejo is deployed independently at both infrastructure sites through the
 official [Forgejo Helm chart](https://code.forgejo.org/forgejo-helm/forgejo-helm/src/tag/v17.3.5)
-and a digest-pinned [Forgejo 17.0.4 rootless image](https://forgejo.org/releases/17.x/).
+and a digest-pinned [Forgejo 17.0.5 rootless image](https://forgejo.org/releases/17.x/).
 This chart also creates the cluster-scoped
 `ha-core-dev-<environment>` Longhorn StorageClass with two replicas and
 `migratable: 'false'`; the YXL Forgejo deployment selects it for its RWX PVC. See the
@@ -289,7 +289,7 @@ This chart also creates the cluster-scoped
 Each site uses
 an ApplicationSet-owned hostname: YXL uses
 `forge.core-dc1-talos-prod.dc1.yxl.writemy.codes`, while YVR uses
-`slop.writemy.codes`. Each deployment has one replica and a retained 50 GiB
+`forge.core-home1-talos-prod.home1.yvr.writemy.codes`. Each deployment has one replica and a retained 50 GiB
 persistent volume for repositories and application data. YXL currently uses
 ReadWriteMany; other sites retain their configured access mode. The
 `forgejo-user` claim exists for every enabled site; only YXL additionally
@@ -310,16 +310,30 @@ part of its OAuth flow. See Forgejo's
 [OAuth2 configuration reference](https://forgejo.org/docs/v16.0/admin/config-cheat-sheet/)
 for the access token validity setting.
 
+Forgejo on both Talos regions allows outbound webhooks to external hosts and
+the local Kubernetes service range from the Argo CD cluster annotation
+`cluster.kubernetes.io/service-cidr-v4`. This allows webhooks to reach the
+private Argo CD service address without opening all private networks. See
+Forgejo's [webhook configuration reference](https://forgejo.org/docs/v17.0/admin/config-cheat-sheet/#webhook)
+for `webhook.ALLOWED_HOST_LIST` syntax.
+
+The enabled Forgejo instances set
+`security.REVERSE_PROXY_TRUSTED_PROXIES` from the local
+`cluster.kubernetes.io/pod-cidr-v4` annotation so Forgejo trusts forwarded
+client headers from the cluster's Gateway proxy pods. See Forgejo's
+[reverse proxy documentation](https://forgejo.org/docs/v17.0/admin/setup/reverse-proxy/)
+for the trusted proxy setting.
+
 ### CoRE repositories on Forgejo
 
-YVR Forgejo at `slop.writemy.codes` is the canonical home for the `main`
+YVR Forgejo at `forge.core-home1-talos-prod.home1.yvr.writemy.codes` is the canonical home for the `main`
 branches of both CoRE repositories. GitHub and the YXL Forgejo are mirrors and
 must not be treated as desired-state authorities.
 
 | Repository | YVR canonical web repository | HTTPS clone URL | YXL mirror |
 | --- | --- | --- | --- |
-| CoRE-Backplane | [CoRE/CoRE-Backplane](https://slop.writemy.codes/CoRE/CoRE-Backplane) | `https://slop.writemy.codes/CoRE/CoRE-Backplane.git` | [YXL Forgejo](https://forge.core-dc1-talos-prod.dc1.yxl.writemy.codes/CoRE/CoRE-Backplane) |
-| CoRE-Business | [CoRE/CoRE-Business](https://slop.writemy.codes/CoRE/CoRE-Business) | `https://slop.writemy.codes/CoRE/CoRE-Business.git` | — |
+| CoRE-Backplane | [CoRE/CoRE-Backplane](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Backplane) | `https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Backplane.git` | [YXL Forgejo](https://forge.core-dc1-talos-prod.dc1.yxl.writemy.codes/CoRE/CoRE-Backplane) |
+| CoRE-Business | [CoRE/CoRE-Business](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business) | `https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business.git` | — |
 
 The shared CoRE-Backplane clone/fetch URL is
 `https://core-prod.writemy.codes/CoRE/CoRE-Backplane.git`. Its redirect service
@@ -426,6 +440,14 @@ Secret, the named default Authentik authorization/invalidation flows, the
 `tls` signing key, the site-local LDAP endpoint and certificate chain, and a
 working External Secrets Password generator.
 
+When Eclipse Che is enabled, the [Forgejo OAuth application API](https://forgejo.org/docs/latest/user/api-usage/)
+Job creates one user-owned OAuth client per Che target and publishes its
+credentials through the namespace-local Secret and PushSecret. The Job
+recovers an application by name and patches an existing empty Secret, so an
+interrupted Kubernetes Secret write does not create duplicate Forgejo clients
+on retry. Verify the Job completes and the corresponding PushSecret reports
+`Synced` before testing Che sign-in.
+
 After reconciliation, verify the Password generator, `forgejo-oidc`
 ExternalSecret/Secret, Authentik Workspace, provider/application, both
 authentication sources, strict callback, and successful login through LDAP
@@ -460,7 +482,10 @@ for each Forgejo target in each site, so each Forgejo instance has runners in
 both sites. Forgejo itself remains in `core-prod`. The owning ApplicationSet
 enables runners independently from the Forgejo target, and each runner accepts
 one job at a time and serves the `docker` and `ubuntu-latest` labels. Both
-labels use the same digest-pinned
+Each runner pod uses `dnsPolicy: None` with the local cluster DNS service address
+from the BMPS-published `cluster.kubernetes.io/kubernetes-dns` annotation,
+and `ndots: 0`; external queries follow the
+cluster DNS upstream configuration. Both labels use the same digest-pinned
 [YXL Forgejo `action-runner:ubuntu24` job image](https://forge.core-dc1-talos-prod.dc1.yxl.writemy.codes/CoRE/Core-Docker/src/branch/main/Images/ActionRunner),
 which provides the Docker CLI, Git, Node.js, and Python 3 required by the
 current workflows. The image is published only in the DC1 YXL Forgejo
@@ -587,7 +612,7 @@ and Authentik's [proxy-provider documentation](https://docs.goauthentik.io/add-s
 No source account, destination, token, or repository is preconfigured in the
 application database. The chart sets scheduling and cleanup off and disables
 automatic import. In the UI, select Gitea/Forgejo with
-`https://slop.writemy.codes` as the source and GitHub
+`https://forge.core-home1-talos-prod.home1.yvr.writemy.codes` as the source and GitHub
 as the destination, then select only repositories whose primary is YVR. Start with
 `CoRE/CoRE-Backplane`; do not import the peer's copies as separate sources.
 Gitea Mirror supports one destination per repository. For a peer-site copy,
