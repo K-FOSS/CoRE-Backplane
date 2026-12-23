@@ -84,25 +84,25 @@ areas apart.
 
 The ApplicationSets in [`Apps/Business/`](Apps/Business/) deploy the
 site-specific workload charts maintained in the
-[CoRE-Business repository on YVR Forgejo](https://slop.writemy.codes/CoRE/CoRE-Business),
+[CoRE-Business repository on YVR Forgejo](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business),
 the canonical source for its `main` branch.
 Twilio SMS credential references for AVoIP are described in the
 [business operations guide](Apps/Business/README.md#avoip).
 The currently referenced CoRE-Business chart directories are
-[Automation](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Automation),
-[Terminal](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Terminal),
-[AVoIP](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP),
-[ERP](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/ERP),
-[Mail](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Mail),
-[Projects](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Projects),
-[AI](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/AI),
-[Ambient](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Ambient),
-[Browsers](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Browsers),
-[CyberChef](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/CyberChef),
-[Desktop](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Desktop),
-[DrawIO](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/DrawIO),
-[Office](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Office), and
-[VaultWarden](https://slop.writemy.codes/CoRE/CoRE-Business/src/branch/main/Passwords/VaultWarden).
+[Automation](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Automation),
+[Terminal](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Terminal),
+[AVoIP](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/AVoIP),
+[ERP](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/ERP),
+[Mail](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Mail),
+[Projects](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Projects),
+[AI](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/AI),
+[Ambient](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Ambient),
+[Browsers](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Browsers),
+[CyberChef](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/CyberChef),
+[Desktop](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Desktop),
+[DrawIO](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Tools/DrawIO),
+[Office](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Office), and
+[VaultWarden](https://forge.core-home1-talos-prod.home1.yvr.writemy.codes/CoRE/CoRE-Business/src/branch/main/Passwords/VaultWarden).
 
 ## Identity and secrets
 
