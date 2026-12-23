@@ -184,11 +184,6 @@ and the destructive options on the node claim.
 
 ## Working in this repository
 
-Agents have standing authorization to commit and push validated, task-scoped
-changes and complete requested deployments through Argo CD. See the
-[authorization boundaries](AGENTS.md#standing-git-and-reconciliation-authorization)
-and [Git/Argo CD procedure](docs/OPERATIONS.md#agent-git-and-argo-cd-procedure).
-
 ### Commit messages
 
 Use Conventional Commit subjects in the form `type(scope): summary`. The
