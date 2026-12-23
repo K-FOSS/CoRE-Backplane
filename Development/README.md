@@ -280,15 +280,15 @@ use `/registries/<id>` and `/projects/<id>` respectively.
 ## Forgejo
 
 Forgejo is deployed independently at both infrastructure sites through the
-official [Forgejo Helm chart](https://code.forgejo.org/forgejo-helm/forgejo-helm/src/tag/v17.3.3)
-and a digest-pinned [Forgejo 17.0.3 rootless image](https://forgejo.org/releases/17.x/).
+official [Forgejo Helm chart](https://code.forgejo.org/forgejo-helm/forgejo-helm/src/tag/v17.3.5)
+and a digest-pinned [Forgejo 17.0.4 rootless image](https://forgejo.org/releases/17.x/).
 This chart also creates the cluster-scoped
 `ha-core-dev-<environment>` Longhorn StorageClass with two replicas and
 `migratable: 'false'`; the YXL Forgejo deployment selects it for its RWX PVC. See the
 [Longhorn StorageClass parameter reference](https://longhorn.io/docs/1.12.1/references/storage-class-parameters/).
 Each site uses
 an ApplicationSet-owned hostname: YXL uses
-`forgejo.core-dc1-talos-prod.dc1.yxl.writemy.codes`, while YVR uses
+`forge.core-dc1-talos-prod.dc1.yxl.writemy.codes`, while YVR uses
 `slop.writemy.codes`. Each deployment has one replica and a retained 50 GiB
 persistent volume for repositories and application data. YXL currently uses
 ReadWriteMany; other sites retain their configured access mode. The
@@ -666,8 +666,26 @@ Key behavior:
 
 Che depends on a wildcard/appropriate TLS Secret, the configured Authentik
 client, SCM OAuth clients, the Che/DevWorkspace operators, cluster capacity,
-and dynamic storage. Validate the `CheCluster` status before troubleshooting
-generated Deployments.
+and dynamic storage. The public route is protected by an Envoy Gateway
+[OIDC SecurityPolicy](https://gateway.envoyproxy.io/v1.10/tasks/security/oidc/)
+using the same `IDE/Che/Authentik` provider as Che's gateway, preserving the
+`Developers` group restriction. Envoy forwards that access token as an
+`Authorization` header; the existing Che `oauth-proxy` accepts verified JWT
+bearer tokens, so the browser does not need a second OIDC client or login
+session. See the [Che gateway architecture](https://eclipse.dev/che/docs/stable/discover/gateway/)
+and [oauth2-proxy bearer-token behavior](https://oauth2-proxy.github.io/oauth2-proxy/7.2.x/configuration/overview/).
+
+[`CheEnvoyOIDCSecret.yaml`](templates/Che/CheEnvoyOIDCSecret.yaml) mirrors
+only the existing Che client secret from Main Vault into the namespace-local
+`che-envoy-oidc` Secret for Envoy. [`CheSecurityPolicy.yaml`](templates/Che/CheSecurityPolicy.yaml)
+combines the existing-provider OIDC flow with stable cookies, `SameSite=Lax`,
+exact-origin CORS, and access-token forwarding. CORS controls browser-origin
+and preflight behavior, not direct non-browser requests; OIDC and the Che
+proxy remain the access-control boundary. The OIDC policy targets only the
+Che IDE `HTTPRoute`, and the route adds security response headers including a
+`Content-Security-Policy` `frame-ancestors` directive that permits the
+`https://office.mylogin.space` iframe. Other Development routes do not receive
+Che's token forwarding or this iframe allowance.
 
 When Che is enabled, `CheTalosOIDCClientID.yaml` reads only the Authentik
 client ID from Main Vault and publishes it to CoreVault at
@@ -729,7 +747,8 @@ publishes them under `IDE/Che/Forgejo/<forgejo-cluster>/<che-cluster>` in Vault.
 The Job name uses `che-<cluster>`, while the Vault key uses `<cluster>` to match
 the Che ExternalSecret lookup.
 Home1 Che currently serves `ide.core-home1-talos-prod.home1.yvr.writemy.codes`;
-the registered callback must use that hostname and `/api/oauth/callback`.
+the registered callback must use that hostname and `/api/oauth/callback` over
+HTTPS; the standard HTTPS port is intentionally omitted from the URI.
 The same ApplicationSet callback is injected into the Che server's
 `CHE_OAUTH_GITHUB_REDIRECTURIS` extra property. Che 7.122 otherwise omits
 `redirect_uri` from its authorization request when the request host does not
