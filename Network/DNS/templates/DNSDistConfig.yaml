@@ -13,6 +13,7 @@
     {{- $authoritativeHost := trimSuffix ":53" $authoritativeBackend }}
     {{- $k8gbHost := trimSuffix ":53" $k8gbBackend }}
     {{- $recursiveHost := trimSuffix ":53" $recursiveBackend }}
+    {{- $localDNSDistForwarder := printf "dnsdist.k8gb.svc.%s" .Values.cluster.kubernetesDomain }}
 
     {{- $kubernetes := .Values.dnsdist.kubernetes | default dict }}
     {{- $clusterRegistry := required "dnsdist.kubernetes.clusters must contain every DNS target cluster" $kubernetes.clusters }}
@@ -105,11 +106,6 @@ data:
         {{- end }}
         {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
         {{- range .Values.dnsdist.recursor.privateReverseZones }}
-        - zone: {{ . | quote }}
-          forwarders:
-            - {{ $tenantNameserver | quote }}
-        {{- end }}
-        {{- range .Values.dnsdist.recursor.forwardZones }}
         - zone: {{ . | quote }}
           forwarders:
             - {{ $tenantNameserver | quote }}

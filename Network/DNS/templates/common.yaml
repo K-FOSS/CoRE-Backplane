@@ -8,7 +8,13 @@ configMaps:
     forceRename: 'dnsdist-config'
     includeInChecksum: false
     data:
-{{ toYaml $dnsdistConfigData.data | nindent 6 }}
+{{ toYaml (dict "dnsdist.conf" (index $dnsdistConfigData.data "dnsdist.conf")) | nindent 6 }}
+  recursor:
+    enabled: {{ .Values.dnsdist.enabled }}
+    forceRename: 'recursor-config'
+    includeInChecksum: false
+    data:
+{{ toYaml (dict "recursor.yml" (index $dnsdistConfigData.data "recursor.yml")) | nindent 6 }}
 
 podMonitor:
   dnsdist:
@@ -165,7 +171,7 @@ controllers:
     pod:
       automountServiceAccountToken: false
       annotations:
-        configmap.reloader.stakater.com/reload: 'dnsdist-config'
+        configmap.reloader.stakater.com/reload: 'recursor-config'
       securityContext:
         fsGroup: 953
         fsGroupChangePolicy: OnRootMismatch
@@ -366,7 +372,7 @@ persistence:
     type: custom
     volumeSpec:
       configMap:
-        name: 'dnsdist-config'
+        name: 'recursor-config'
     advancedMounts:
       recursor:
         recursor:
