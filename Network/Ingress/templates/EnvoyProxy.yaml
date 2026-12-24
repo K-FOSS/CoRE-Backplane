@@ -47,18 +47,16 @@ spec:
               revisionHistoryLimit: 3
 
         pod:
-          affinity:
-            podAntiAffinity:
-              preferredDuringSchedulingIgnoredDuringExecution:
-                - weight: 100
-                  podAffinityTerm:
-                    labelSelector:
-                      matchExpressions:
-                        - key: app.kubernetes.io/name
-                          operator: In
-                          values:
-                            - envoy
-                    topologyKey: kubernetes.io/hostname
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: 'kubernetes.io/hostname'
+              whenUnsatisfiable: 'DoNotSchedule'
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/component: 'proxy'
+                  app.kubernetes.io/name: 'envoy'
+                  gateway.envoyproxy.io/owning-gateway-name: 'main-gw'
+                  gateway.envoyproxy.io/owning-gateway-namespace: 'core-prod'
           {{ with .Values.envoyProxy.tolerations }}
           tolerations:
             {{ toYaml . | nindent 12 }}
