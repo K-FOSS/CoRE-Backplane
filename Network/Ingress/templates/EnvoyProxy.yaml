@@ -45,22 +45,19 @@ spec:
           value:
             spec:
               revisionHistoryLimit: 3
+              strategy:
+                type: RollingUpdate
+                rollingUpdate:
+                  maxSurge: 0
+                  maxUnavailable: 1
 
         pod:
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      app.kubernetes.io/component: 'proxy'
-                      app.kubernetes.io/name: 'envoy'
-                      gateway.envoyproxy.io/owning-gateway-name: 'main-gw'
-                      gateway.envoyproxy.io/owning-gateway-namespace: 'core-prod'
-                  topologyKey: 'kubernetes.io/hostname'
           topologySpreadConstraints:
             - maxSkew: 1
               topologyKey: 'kubernetes.io/hostname'
               whenUnsatisfiable: 'DoNotSchedule'
+              nodeAffinityPolicy: 'Honor'
+              nodeTaintsPolicy: 'Honor'
               labelSelector:
                 matchLabels:
                   app.kubernetes.io/component: 'proxy'
