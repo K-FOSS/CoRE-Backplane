@@ -33,6 +33,11 @@ spec:
                       perConnectionBufferLimitBytes: 16777216
                     envoyProxy:
                       replicas: 3
+                      tolerations:
+                        - key: 'load'
+                          operator: 'Equal'
+                          value: 'testing'
+                          effect: 'NoSchedule'
                       service:
                         loadBalancerClass: ''
                         annotations: {}
@@ -173,6 +178,10 @@ spec:
 
                 envoyProxy:
                   replicas: {{ .values.envoyProxy.replicas }}
+                  {{ with (index .values.envoyProxy "tolerations") }}
+                  tolerations:
+                    {{ toYaml . | nindent 20 }}
+                  {{ end }}
                   service:
                     loadBalancerClass: {{ .values.envoyProxy.service.loadBalancerClass | squote }}
                     annotations:

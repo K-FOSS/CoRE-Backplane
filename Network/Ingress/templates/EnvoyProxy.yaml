@@ -59,6 +59,10 @@ spec:
                           values:
                             - envoy
                     topologyKey: kubernetes.io/hostname
+          {{ with .Values.envoyProxy.tolerations }}
+          tolerations:
+            {{ toYaml . | nindent 12 }}
+          {{ end }}
           labels:
             logs: loki-myloginspace
 
