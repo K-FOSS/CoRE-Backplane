@@ -15,6 +15,8 @@ controllers:
     replicas: {{ .Values.controllers.main.replicas }}
     strategy: RollingUpdate
     pod:
+      annotations:
+        configmap.reloader.stakater.com/reload: '{{ include "bjw-s.common.lib.chart.names.fullname" . }}-config'
       automountServiceAccountToken: false
       securityContext:
         fsGroup: 953
@@ -159,6 +161,7 @@ controllers:
           type: 'RuntimeDefault'
       annotations:
         secret.reloader.stakater.com/reload: '{{ include "bjw-s.common.lib.chart.names.fullname" . }}-nsadmin-creds,nsadmin-ns-core-creds,{{ include "bjw-s.common.lib.chart.names.fullname" . }}-secrets'
+        configmap.reloader.stakater.com/reload: '{{ include "bjw-s.common.lib.chart.names.fullname" . }}-api-config'
       dnsConfig:
         options:
           - name: ndots
@@ -548,6 +551,7 @@ persistence:
 configMaps:
   config:
     forceRename: '{{ include "bjw-s.common.lib.chart.names.fullname" $ }}-config'
+    includeInChecksum: false
     data:
       pdns.conf: |
 {{- tpl .Values.powerdns.config . | nindent 8 }}
