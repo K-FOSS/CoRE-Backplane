@@ -47,6 +47,16 @@ spec:
               revisionHistoryLimit: 3
 
         pod:
+          affinity:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: 'proxy'
+                      app.kubernetes.io/name: 'envoy'
+                      gateway.envoyproxy.io/owning-gateway-name: 'main-gw'
+                      gateway.envoyproxy.io/owning-gateway-namespace: 'core-prod'
+                  topologyKey: 'kubernetes.io/hostname'
           topologySpreadConstraints:
             - maxSkew: 1
               topologyKey: 'kubernetes.io/hostname'
