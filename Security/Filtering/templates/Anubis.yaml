@@ -49,7 +49,11 @@ spec:
             {{- range .Values.anubis.challengeLevels }}
             - name: route-challenge-{{ .name }}
               action: 'WEIGH'
-              expression: 'headers["X-Anubis-Challenge-Level"] == "{{ .name }}" && userAgent.contains("Mozilla")'
+              expression:
+                all:
+                  - '"X-Anubis-Challenge-Level" in headers'
+                  - 'headers["X-Anubis-Challenge-Level"] == "{{ .name }}"'
+                  - 'userAgent.contains("Mozilla")'
               weight:
                 adjust: {{ .weight }}
             {{- end }}
