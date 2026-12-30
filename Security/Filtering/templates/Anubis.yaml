@@ -46,7 +46,43 @@ spec:
       data:
         botPolicy.yaml: |-
           bots:
+            {{- range .Values.anubis.challengeLevels }}
+            - name: route-challenge-{{ .name }}
+              action: 'WEIGH'
+              expression:
+                single: 'headers["X-Anubis-Challenge-Level"] == "{{ .name }}" && userAgent.contains("Mozilla")'
+              weight:
+                adjust: {{ .weight }}
+            {{- end }}
             - import: (data)/meta/default-config.yaml
+          thresholds:
+            - name: 'minimal-suspicion'
+              expression: 'weight <= 0'
+              action: 'ALLOW'
+            - name: 'default-challenge'
+              expression:
+                all:
+                  - 'weight > 0'
+                  - 'weight < 20'
+              action: 'CHALLENGE'
+              challenge:
+                algorithm: 'fast'
+                difficulty: 4
+            - name: 'elevated-challenge'
+              expression:
+                all:
+                  - 'weight >= 20'
+                  - 'weight < 30'
+              action: 'CHALLENGE'
+              challenge:
+                algorithm: 'fast'
+                difficulty: 6
+            - name: 'strict-challenge'
+              expression: 'weight >= 30'
+              action: 'CHALLENGE'
+              challenge:
+                algorithm: 'fast'
+                difficulty: 8
           status_codes:
             CHALLENGE: 200
             DENY: 403
@@ -164,11 +200,14 @@ spec:
       targetPort: http
       protocol: TCP
 ---
+{{- $root := . }}
+{{- $levels := prepend .Values.anubis.challengeLevels (dict "name" "default" "labelValue" .Values.anubis.routeLabel.value) }}
+{{- range $levels }}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyExtensionPolicy
 metadata:
-  name: anubis-route-filter
-  namespace: {{ .Release.Namespace | quote }}
+  name: {{ if eq .name "default" }}anubis-route-filter{{ else }}anubis-route-filter-{{ .name }}{{ end }}
+  namespace: {{ $root.Release.Namespace | quote }}
   labels:
     app.kubernetes.io/component: anubis
     app.kubernetes.io/part-of: security-filtering
@@ -179,12 +218,12 @@ spec:
       namespaces:
         from: All
       matchLabels:
-        {{ .Values.anubis.routeLabel.key | quote }}: {{ .Values.anubis.routeLabel.value | quote }}
+        {{ $root.Values.anubis.routeLabel.key | quote }}: {{ .labelValue | quote }}
   backends:
     - name: anubis
       backendRef:
         name: anubis
-        port: {{ .Values.anubis.port }}
+        port: {{ $root.Values.anubis.port }}
   lua:
     - type: Inline
       inline: |
@@ -222,7 +261,8 @@ spec:
             ["x-forwarded-uri"] = originalUri,
             ["x-forwarded-method"] = headers:get(":method") or "GET",
             ["user-agent"] = headers:get("user-agent") or "",
-            ["cookie"] = headers:get("cookie") or ""
+            ["cookie"] = headers:get("cookie") or "",
+            ["x-anubis-challenge-level"] = {{ .name | quote }}
           }
           local ok, responseHeaders = pcall(function()
             return handle:httpCall(cluster, requestHeaders, nil, 3000)
@@ -252,6 +292,7 @@ spec:
           handle:respond({[":status"] = "503"}, "Unexpected Anubis response")
         end
 ---
+{{- end }}
 {{- range $namespace := .Values.anubis.routeNamespaces }}
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant

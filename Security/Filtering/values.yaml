@@ -9,6 +9,15 @@ anubis:
   routeLabel:
     key: mylogin.space/filter
     value: anubis
+  # Existing routes stay on the shipped default policy. Stronger labels add
+  # request weight so Anubis selects its higher default challenge thresholds.
+  challengeLevels:
+    - name: 'elevated'
+      labelValue: 'anubis-elevated'
+      weight: 10
+    - name: 'strict'
+      labelValue: 'anubis-strict'
+      weight: 20
   # Add route namespaces here when selected HTTPRoutes live outside this release namespace.
   routeNamespaces: []
   image:
