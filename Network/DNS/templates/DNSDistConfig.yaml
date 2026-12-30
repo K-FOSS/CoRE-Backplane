@@ -104,6 +104,13 @@ data:
           forwarders:
             - {{ $cluster.endpoint | quote }}
         {{- end }}
+        # Follow delegated GSLB CNAMEs through this site's DNSDist policy so
+        # the configured K8GB pool can answer even when public delegation is absent.
+        {{- range $tenantK8GB.zones }}
+        - zone: {{ printf "%s." (trimSuffix "." .) | quote }}
+          forwarders:
+            - {{ $localDNSDistForwarder | quote }}
+        {{- end }}
         {{- $tenantNameserver := printf "ns-core-discovery.core-%s.svc.%s" .Values.cluster.environment .Values.cluster.kubernetesDomain }}
         {{- range .Values.dnsdist.recursor.privateReverseZones }}
         - zone: {{ . | quote }}
